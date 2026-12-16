@@ -586,9 +586,9 @@ let deviceSymbolNames: [String: String] = [
     "airpodpro.left": "airpodpro.left", "airpodpro.right": "airpodpro.right",
     "airpod3.left": "airpod.gen3.left", "airpod3.right": "airpod.gen3.right",
     "airpod4.left": "airpod.gen3.left", "airpod4.right": "airpod.gen3.right",
-    "airpods.case.fill": "airpods.chargingcase", "airpods1.case.fill": "airpods.chargingcase",
-    "airpods3.case.fill": "airpods.chargingcase", "airpods4.case.fill": "airpods.chargingcase",
-    "airpodspro.case.fill": "airpods.chargingcase",
+    "airpods.case.fill": "airpods.chargingcase.fill", "airpods1.case.fill": "airpods.chargingcase.fill",
+    "airpods3.case.fill": "airpods.chargingcase.fill", "airpods4.case.fill": "airpods.chargingcase.fill",
+    "airpodspro.case.fill": "airpods.chargingcase.fill",
     "airpods3": "airpods.gen3", "airpods4": "airpods.gen4",
 ]
 
