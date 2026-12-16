@@ -299,12 +299,23 @@ struct popover: View {
     @State private var overStack = -1
     @State private var overStack2 = -1
     @State private var overStackNC = -1
-    @State private var hidden = [Int]()
-    @State private var hidden2 = [Int]()
     @State private var alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
     @State private var pinnedList = (ud.object(forKey: "pinnedList") ?? []) as! [String]
     @State private var allNearcast = getFiles(withExtension: "json", in: ncFolder)
     
+    // 重新读取设备列表，并让弹窗高度随之变化，避免列表变化后留下空白
+    func reloadDevices() {
+        allDevices = AirBatteryModel.getAll()
+        let ibStatus = InternalBattery.status
+        if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
+        hiddenDevices = AirBatteryModel.getBlackList()
+        guard !fromDock else { return }
+        DispatchQueue.main.async {
+            guard let view = menuPopover.contentViewController?.view else { return }
+            menuPopover.contentSize = NSSize(width: 352, height: view.fittingSize.height)
+        }
+    }
+
     var body: some View {
         ZStack{
             if fromDock { Color.clear.background(BlurView(material: .menu)) }
@@ -449,21 +460,10 @@ struct popover: View {
                             if hovering { overStack = 0 }
                         }
                         .background(overStack == 0 ? Color.blackWhite.opacity(0.15) : .clear)
-                        if hiddenDevices.count > 0 { Divider() }
+                        if hiddenDevices.count > 0 { Divider().padding(.trailing, 5) }
                     }
                     ForEach(allDevices.indices, id: \.self) { index in
                         VStack(spacing: 0){
-                            if hidden.contains(index) {
-                                HStack{
-                                    Image("blank")
-                                        .resizable()
-                                        .aspectRatio(contentMode: .fit)
-                                        .frame(height: 24, alignment: .center)
-                                        .padding(.vertical, 6)
-                                        .padding(.horizontal, 10)
-                                    Spacer()
-                                }
-                            }else{
                                 HStack {
                                     Image(getDeviceIcon(allDevices[index]))
                                         .resizable()
@@ -471,7 +471,7 @@ struct popover: View {
                                         .foregroundColor(.blackWhite)
                                         .frame(width: 22, height: 22, alignment: .center)
                                     HStack(spacing: 1) {
-                                        Text("\(((Date().timeIntervalSince1970 - allDevices[index].lastUpdate) / 60) > 10 ? "⚠︎ " : "")\(allDevices[index].deviceName)")
+                                        deviceNameText(allDevices[index])
                                             .font(.system(size: 12))
                                             .foregroundColor(.blackWhite)
                                             .frame(height: 24, alignment: .center)
@@ -500,15 +500,7 @@ struct popover: View {
                                                         .font(.system(size: 11, weight: .medium))
                                                         .foregroundColor(.secondary)
                                                 } else {
-                                                    if allDevices[index].realUpdate != 0.0 {
-                                                        Text("\(Int((Date().timeIntervalSince1970 - allDevices[index].realUpdate) / 60))"+" mins ago".local)
-                                                            .font(.system(size: 11, weight: .medium))
-                                                            .foregroundColor(.secondary)
-                                                    } else {
-                                                        Text("\(Int((Date().timeIntervalSince1970 - allDevices[index].lastUpdate) / 60))"+" mins ago".local)
-                                                            .font(.system(size: 11, weight: .medium))
-                                                            .foregroundColor(.secondary)
-                                                    }
+                                                    updatedAgoText(allDevices[index])
                                                 }
                                                 Spacer().frame(width: 1)
                                                 if !alertList.map({$0.name}).contains(allDevices[index].deviceName) {
@@ -602,10 +594,10 @@ struct popover: View {
                                                 
                                                 if allDevices[index].deviceID != "@MacInternalBattery" {
                                                     Button(action: {
-                                                        hidden.append(index)
                                                         var blackList = (ud.object(forKey: "blackList") ?? []) as! [String]
                                                         blackList.append(allDevices[index].deviceName)
                                                         ud.set(blackList, forKey: "blackList")
+                                            reloadDevices()
                                                         let pinnedList = (ud.object(forKey: "pinnedList") ?? []) as! [String]
                                                         if pinnedList.contains(allDevices[index].deviceName){
                                                             refeshPinnedBar()
@@ -630,7 +622,8 @@ struct popover: View {
                                     }
                                 }
                                 .padding(.vertical, 6)
-                                .padding(.horizontal, 10)
+                                .padding(.leading, 10)
+                                .padding(.trailing, 24)
                                 .background(overStack == index ? Color.blackWhite.opacity(0.15) : .clear)//.cornerRadius(4)
                                 .clipShape(RoundedCornersShape(radius: 2.9, corners: index == allDevices.count - (hiddenDevices.count > 0 ? 0 : 1) ? [.bottomLeft, .bottomRight] : (index == 0 ? [.topLeft, .topRight] : [])))
                                 .onHover{ hovering in
@@ -703,21 +696,20 @@ struct popover: View {
                                             }
                                         }
                                         Button(action: {
-                                            hidden.append(index)
                                             var blackList = (ud.object(forKey: "blackList") ?? []) as! [String]
                                             blackList.append(allDevices[index].deviceName)
                                             ud.set(blackList, forKey: "blackList")
+                                            reloadDevices()
                                         }) {
                                             Label("Hide From List", systemImage: "")
                                         }
                                     }
                                 }*/
-                            }
-                            if index != allDevices.count-1 { Divider() }
+                            if index != allDevices.count-1 { Divider().padding(.trailing, 5) }
                         }
                     }
                     if hiddenDevices.count > 0 {
-                        if allDevices.count > 0 { Divider() }
+                        if allDevices.count > 0 { Divider().padding(.trailing, 5) }
                         HStack(spacing: 5){
                             Image("sunglasses.fill")
                                 .resizable()
@@ -732,12 +724,11 @@ struct popover: View {
                                 .padding(.horizontal, 10)
                             Spacer()
                             ForEach(hiddenDevices.indices, id: \.self) { index in
-                                if !hidden2.contains(index){
                                     Button(action: {
-                                        hidden2.append(index)
                                         var blackList = (ud.object(forKey: "blackList") ?? []) as! [String]
                                         blackList.removeAll { $0 == hiddenDevices[index].deviceName }
                                         ud.set(blackList, forKey: "blackList")
+                                            reloadDevices()
                                         let pinnedList = (ud.object(forKey: "pinnedList") ?? []) as! [String]
                                         if pinnedList.contains(hiddenDevices[index].deviceName){
                                             refeshPinnedBar()
@@ -759,7 +750,6 @@ struct popover: View {
                                     .buttonStyle(.plain)
                                     .focusable(false)
                                     .help(hiddenDevices[index].deviceName)
-                                }
                             }
                         }
                         .padding(.vertical, 1)
@@ -805,12 +795,7 @@ struct popover: View {
         .onAppear { allDevices = allDevice }
         .onReceive(mainTimer) { t in
             if !fromDock && menuPopover.isShown {
-                allDevices = AirBatteryModel.getAll()
-                hiddenDevices = AirBatteryModel.getBlackList()
-                hidden = [Int]()
-                hidden2 = [Int]()
-                let ibStatus = InternalBattery.status
-                if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
+                reloadDevices()
                 if nearCast { allNearcast = getFiles(withExtension: "json", in: ncFolder) }
             }
         }
@@ -1017,4 +1002,18 @@ func findNSSplitVIew(view: NSView?) -> NSSplitView? {
         }
     }
     return nil
+}
+
+// 悬停设备行时显示的“几分钟前更新”文案；单独成函数，避免设备行表达式过大导致类型推断超时
+func updatedAgoText(_ device: Device) -> Text {
+    let time = device.realUpdate != 0.0 ? device.realUpdate : device.lastUpdate
+    return Text("\(Int((Date().timeIntervalSince1970 - time) / 60))" + " mins ago".local)
+        .font(.system(size: 11, weight: .medium))
+        .foregroundColor(.secondary)
+}
+
+// 设备名；超过 10 分钟没有更新时加上警示符号
+func deviceNameText(_ device: Device) -> Text {
+    let stale = (Date().timeIntervalSince1970 - device.lastUpdate) / 60 > 10
+    return Text((stale ? "⚠︎ " : "") + device.deviceName)
 }
