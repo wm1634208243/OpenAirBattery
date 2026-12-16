@@ -312,7 +312,7 @@ struct popover: View {
         guard !fromDock else { return }
         DispatchQueue.main.async {
             guard let view = menuPopover.contentViewController?.view else { return }
-            menuPopover.contentSize = NSSize(width: 352, height: view.fittingSize.height)
+            menuPopover.contentSize = NSSize(width: 360, height: view.fittingSize.height)
         }
     }
 
@@ -468,13 +468,13 @@ struct popover: View {
                                     deviceIconImage(allDevices[index])
                                         .resizable()
                                         .aspectRatio(contentMode: .fit)
-                                        .foregroundColor(.blackWhite)
-                                        .frame(width: 22, height: 22, alignment: .center)
+                                        .foregroundColor(.white)
+                                        .frame(width: 28, height: 26, alignment: .center)
                                     HStack(spacing: 1) {
                                         deviceNameText(allDevices[index])
-                                            .font(.system(size: 12))
-                                            .foregroundColor(.blackWhite)
-                                            .frame(height: 24, alignment: .center)
+                                            .font(.system(size: 15, weight: .medium))
+                                            .foregroundColor(.white)
+                                            .frame(height: 32, alignment: .center)
                                         Spacer().frame(width: 0.5)
                                         if alertList.map({$0.name}).contains(allDevices[index].deviceName) {
                                             Image(systemName: "bell.fill")
@@ -614,16 +614,16 @@ struct popover: View {
                                             }
                                         } else {
                                             Text("\(allDevices[index].batteryLevel)%")
-                                                .foregroundColor((allDevices[index].batteryLevel <= 10) ? Color.darkMyRed : .primary)
-                                                .font(.system(size: 13).monospacedDigit())
+                                                .foregroundColor(Color.white)
+                                                .font(.system(size: 15, weight: .medium).monospacedDigit())
                                             BatteryView(item: allDevices[index])
                                                 .scaleEffect(0.85)
                                         }
                                     }
                                 }
-                                .padding(.vertical, 6)
-                                .padding(.leading, 10)
-                                .padding(.trailing, 24)
+                                .padding(.vertical, 10)
+                                .padding(.leading, 14)
+                                .padding(.trailing, 16)
                                 .background(overStack == index ? Color.blackWhite.opacity(0.15) : .clear)//.cornerRadius(4)
                                 .clipShape(RoundedCornersShape(radius: 2.9, corners: index == allDevices.count - (hiddenDevices.count > 0 ? 0 : 1) ? [.bottomLeft, .bottomRight] : (index == 0 ? [.topLeft, .topRight] : [])))
                                 .onHover{ hovering in
@@ -758,13 +758,6 @@ struct popover: View {
                     }
                 }
                 .padding(.horizontal, 6)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(Color.secondary, lineWidth: 1)
-                        .padding(.vertical, -1)
-                        .padding(.horizontal, 5)
-                        .opacity(0.23)
-                )
                 .offset(y: 2.5)
                 if nearCast {
                     ForEach(allNearcast.indices, id: \.self) { index in
@@ -791,7 +784,7 @@ struct popover: View {
                 }
             }
         }
-        .frame(width: 352)
+        .frame(width: 360)
         .onAppear { allDevices = allDevice }
         .onReceive(mainTimer) { t in
             if !fromDock && menuPopover.isShown {
@@ -941,7 +934,7 @@ struct nearcastView: View {
                             if devices[index].hasBattery {
                                 Text("\(devices[index].batteryLevel)%")
                                     .foregroundColor((devices[index].batteryLevel <= 10) ? Color.darkMyRed : .primary)
-                                    .font(.system(size: 13).monospacedDigit())
+                                    .font(.system(size: 15, weight: .medium).monospacedDigit())
                                 BatteryView(item: devices[index])
                                     .scaleEffect(0.85)
                             }

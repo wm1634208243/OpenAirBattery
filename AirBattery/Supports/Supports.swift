@@ -583,12 +583,13 @@ let deviceSymbolNames: [String: String] = [
     "macbook": "laptopcomputer", "macbook.gen1": "laptopcomputer", "macmini.fill": "macmini", "macstudio.fill": "macstudio",
     "keyboard.fill": "keyboard", "computermouse.fill": "computermouse", "magicmouse.fill": "magicmouse",
     "trackpad.fill": "trackpad", "gamecontroller.fill": "gamecontroller", "hifispeaker.fill": "hifispeaker",
-    "airpodpro.left": "airpodpro.left", "airpodpro.right": "airpodpro.right",
+    "airpodpro.left": "airpods.pro.gen3.left", "airpodpro.right": "airpods.pro.gen3.right",
     "airpod3.left": "airpod.gen3.left", "airpod3.right": "airpod.gen3.right",
-    "airpod4.left": "airpod.gen3.left", "airpod4.right": "airpod.gen3.right",
-    "airpods.case.fill": "airpods.chargingcase.fill", "airpods1.case.fill": "airpods.chargingcase.fill",
-    "airpods3.case.fill": "airpods.chargingcase.fill", "airpods4.case.fill": "airpods.chargingcase.fill",
-    "airpodspro.case.fill": "airpods.chargingcase.fill",
+    "airpod4.left": "airpods.gen4.left", "airpod4.right": "airpods.gen4.right",
+    "airpods.case.fill": "airpods.chargingcase.wireless.fill", "airpods1.case.fill": "airpods.chargingcase.wireless.fill",
+    "airpods3.case.fill": "airpods.gen3.chargingcase.wireless.fill",
+    "airpods4.case.fill": "airpods.gen4.chargingcase.wireless.fill",
+    "airpodspro.case.fill": "airpods.pro.gen3.chargingcase.wireless.fill",
     "airpods3": "airpods.gen3", "airpods4": "airpods.gen4",
 ]
 

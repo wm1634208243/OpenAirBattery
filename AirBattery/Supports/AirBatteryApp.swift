@@ -168,18 +168,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
                     menuY = max(menuY, visibleFrame.origin.y) + 20
                 case "right":
                     // Dock 位于屏幕右侧
-                    menuX = menuX + 352 > visibleFrame.maxX ? visibleFrame.maxX - 372 : menuX + 10
+                    menuX = menuX + 360 > visibleFrame.maxX ? visibleFrame.maxX - 380 : menuX + 10
                     menuY = max(menuY - menuHeight/2, visibleFrame.origin.y)
                 case "left":
                     // Dock 位于屏幕左侧
-                    menuX = menuX + 352 > visibleFrame.maxX ? visibleFrame.maxX - 372 : menuX
+                    menuX = menuX + 360 > visibleFrame.maxX ? visibleFrame.maxX - 380 : menuX
                     menuX = menuX < visibleFrame.origin.x ? visibleFrame.origin.x + 20 : menuX + 10
                     menuY = max(menuY - menuHeight/2, visibleFrame.origin.y)
                 default:
                     print("⚠️ Failed to get Dock orientation!")
                 }
             }
-            contentView.frame = NSRect(x: menuX, y: menuY, width: 352, height: menuHeight)
+            contentView.frame = NSRect(x: menuX, y: menuY, width: 360, height: menuHeight)
             dockWindow = AutoHideWindow(contentRect: contentView.frame, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
             dockWindow.title = "OpenAirBattery Dock Window"
             dockWindow.level = .popUpMenu
@@ -399,7 +399,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
                 ncDeviceCount += count
             }
         }
-        contentView.frame = NSRect(x: 0, y: 0, width: 352, height: (max(max(allDevices.count,1)+ncDeviceCount,1)+hiddenRow)*37+20+ncCount)
+        contentView.frame = NSRect(x: 0, y: 0, width: 360, height: (max(max(allDevices.count,1)+ncDeviceCount,1)+hiddenRow)*37+20+ncCount)
         let menuItem = NSMenuItem()
         menuItem.view = contentView
         statusMenu.removeAllItems()

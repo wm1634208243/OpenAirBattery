@@ -13,8 +13,11 @@ struct BatteryView: View {
     // 与系统电池面板一致：外框用 battery.0，电量用 battery.100 按比例遮罩，充电时改用 battery.100.bolt
     var body: some View {
         ZStack(alignment: .leading) {
-            Image(systemName: "battery.0").resizable().scaledToFit().frame(height: 11)
-            Image(systemName: item.isCharging != 0 ? "battery.100.bolt" : "battery.100").resizable().scaledToFit().frame(height: 11)
+            Image(systemName: "battery.0")
+                .resizable().scaledToFit().frame(height: 11).foregroundColor(.white)
+            Image(systemName: item.isCharging != 0 ? "battery.100.bolt" : "battery.100")
+                .resizable().scaledToFit().frame(height: 11)
+                .foregroundColor(.white)
                 .mask(
                     GeometryReader { geo in
                         // 电量从外框内侧开始，到电池主体右端为止，不含右侧的极头

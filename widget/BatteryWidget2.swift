@@ -148,7 +148,7 @@ struct doubleRowBatteryWidgetEntryView: View {
                                             Circle()
                                                 .trim(from: CGFloat(abs((min(Double(item.batteryLevel)/100.0*0.78, 0.78))-0.001)), to: CGFloat(abs((min(Double(item.batteryLevel)/100.0*0.78, 0.78))-0.0005)))
                                                 .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                                .foregroundColor(Color(getPowerColor(item)))
+                                                .foregroundColor(.white)
                                                 .shadow(color: .black, radius: lineWidth*0.76, x: 0, y: 0)
                                                 .clipShape(
                                                     Circle()
@@ -159,7 +159,7 @@ struct doubleRowBatteryWidgetEntryView: View {
                                             Circle()
                                                 .trim(from: 0.0, to: Double(item.batteryLevel)/100.0*0.78)
                                                 .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                                .foregroundColor(Color(getPowerColor(item)))
+                                                .foregroundColor(.white)
                                         }.rotationEffect(Angle(degrees: 129.6))
                                         deviceIconImage(item)
                                             .resizable()
@@ -202,7 +202,7 @@ struct doubleRowBatteryWidgetEntryView: View {
                                             Circle()
                                                 .trim(from: CGFloat(abs((min(Double(item.batteryLevel)/100.0*0.78, 0.78))-0.001)), to: CGFloat(abs((min(Double(item.batteryLevel)/100.0*0.78, 0.78))-0.0005)))
                                                 .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                                .foregroundColor(Color(getPowerColor(item)))
+                                                .foregroundColor(.white)
                                                 .shadow(color: .black, radius: lineWidth*0.76, x: 0, y: 0)
                                                 .clipShape(
                                                     Circle()
@@ -213,7 +213,7 @@ struct doubleRowBatteryWidgetEntryView: View {
                                             Circle()
                                                 .trim(from: 0.0, to: Double(item.batteryLevel)/100.0*0.78)
                                                 .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                                .foregroundColor(Color(getPowerColor(item)))
+                                                .foregroundColor(.white)
                                         }.rotationEffect(Angle(degrees: 129.6))
                                         
                                         deviceIconImage(item)
@@ -276,7 +276,7 @@ struct singleBatteryWidgetEntryView: View {
                                 Circle()
                                     .trim(from: CGFloat(abs((min(Double(item.batteryLevel)/100.0*0.8, 0.8))-0.001)), to: CGFloat(abs((min(Double(item.batteryLevel)/100.0*0.8, 0.8))-0.0005)))
                                     .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                    .foregroundColor(Color(getPowerColor(item)))
+                                    .foregroundColor(.white)
                                     .shadow(color: .black, radius: lineWidth*0.76, x: 0, y: 0)
                                     .clipShape(
                                         Circle()
@@ -287,7 +287,7 @@ struct singleBatteryWidgetEntryView: View {
                                 Circle()
                                     .trim(from: 0.0, to: Double(item.batteryLevel)/100.0*0.8)
                                     .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                    .foregroundColor(Color(getPowerColor(item)))
+                                    .foregroundColor(.white)
                             }.rotationEffect(Angle(degrees: 126))
                             deviceIconImage(item)
                                 .resizable()
@@ -383,7 +383,7 @@ struct batteryWidget2New: Widget {
             batteryWidgetEntryView2(entry: entry)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .ignoresSafeArea()
-                .widgetBackground(Color("WidgetBackground"))
+                .widgetBackground(Color.clear)
         }
         .configurationDisplayName("Batteries")
         .description("Displays the battery usage of a specific device")
@@ -400,7 +400,7 @@ struct batteryWidget2: Widget {
             batteryWidgetEntryView2(entry: entry)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .ignoresSafeArea()
-                .widgetBackground(Color("WidgetBackground"))
+                .widgetBackground(Color.clear)
         }
         .configurationDisplayName("Batteries")
         .description("More ways to displays battery usage for your devices")
