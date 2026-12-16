@@ -370,6 +370,7 @@ struct batteryWidgetEntryView2: View {
                 EmptyView()
             }
         }.widgetURL(URL(string: "openairbattery://reloadwingets"))
+        .widgetSystemBackground()
     }
 }
 

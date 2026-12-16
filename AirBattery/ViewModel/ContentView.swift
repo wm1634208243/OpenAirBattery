@@ -333,6 +333,7 @@ struct popover: View {
                         })
                         .focusable(false)
                         .buttonStyle(PlainButtonStyle())
+                        .hoverGlass(overQuitButton)
                         .onHover{ hovering in overQuitButton = hovering }
                     } else {
                         Button(action: {
@@ -346,6 +347,7 @@ struct popover: View {
                         })
                         .focusable(false)
                         .buttonStyle(PlainButtonStyle())
+                        .hoverGlass(overQuitButton)
                         .onHover{ hovering in overQuitButton = hovering }
                     }
                     
@@ -365,6 +367,7 @@ struct popover: View {
                     })
                     .focusable(false)
                     .buttonStyle(PlainButtonStyle())
+                    .hoverGlass(overInfoButton)
                     .onHover{ hovering in overInfoButton = hovering }
                     Button(action: {
                         dockWindow.orderOut(nil)
@@ -379,6 +382,7 @@ struct popover: View {
                     })
                     .focusable(false)
                     .buttonStyle(PlainButtonStyle())
+                    .hoverGlass(overSettButton)
                     .onHover{ hovering in overSettButton = hovering }
                     Spacer()
                     if nearCast {
@@ -403,9 +407,11 @@ struct popover: View {
                         })
                         .focusable(false)
                         .buttonStyle(PlainButtonStyle())
+                        .hoverGlass(overReloButton)
                         .onHover{ hovering in overReloButton = hovering }
                     }
                 }
+                .glassContainer(spacing: 4)
                 .offset(y: -3.5)
                 .padding(.horizontal, 5)
                 .onHover{ hovering in (overStack, overStack2) = (-1, -1) }
@@ -743,7 +749,7 @@ struct popover: View {
                                             .frame(width: 20, height: 20, alignment: .center)
                                             .padding(.vertical, 4)
                                             .padding(.horizontal, 4)
-                                            .background(overStack2 == index ? Color.blackWhite.opacity(0.15) : .clear).cornerRadius(2.5)
+                                            .hoverGlass(overStack2 == index, legacy: Color.blackWhite.opacity(0.15))
                                             .onHover{ hovering in
                                                 overStack = -1
                                                 overStackNC = -1
