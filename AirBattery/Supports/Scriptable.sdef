@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
-<dictionary title="AirBattery Scriptable">
-    <suite name="AirBattery Scripting" code="AIrb" description="AirBattery commands">
+<dictionary title="OpenAirBattery Scriptable">
+    <suite name="OpenAirBattery Scripting" code="AIrb" description="OpenAirBattery commands">
         
         <command name="list all devices" code="AIrbLsAl" description="List all devices">
-            <cocoa class="AirBattery.listAll"/>
+            <cocoa class="OpenAirBattery.listAll"/>
             <result description="An array containing the name of all devices">
                 <type type="text" list="yes"/>
             </result>
         </command>
         
         <command name="reload all widgets" code="AIrbRlAl" description="Reload all widgets">
-            <cocoa class="AirBattery.reloadAll"/>
+            <cocoa class="OpenAirBattery.reloadAll"/>
         </command>
         
         <command name="get usage" code="AIrbGtLv" description="Get the battery usage of the device by its name">
-            <cocoa class="AirBattery.getUsage"/>
+            <cocoa class="OpenAirBattery.getUsage"/>
             <parameter name="of" code="NAMe" type="text" description="Device Name">
                 <cocoa key="name"/>
             </parameter>
@@ -23,7 +23,7 @@
         </command>
         
         <command name="get status" code="AIrbGtSt" description="Get the charging status of the device by its name">
-            <cocoa class="AirBattery.getStatus"/>
+            <cocoa class="OpenAirBattery.getStatus"/>
             <parameter name="of" code="NAMe" type="text" description="Device Name">
                 <cocoa key="name"/>
             </parameter>

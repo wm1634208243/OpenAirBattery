@@ -157,7 +157,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
             }
             contentView.frame = NSRect(x: menuX, y: menuY, width: 352, height: menuHeight)
             dockWindow = AutoHideWindow(contentRect: contentView.frame, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
-            dockWindow.title = "AirBattery Dock Window"
+            dockWindow.title = "OpenAirBattery Dock Window"
             dockWindow.level = .popUpMenu
             dockWindow.contentView = contentView
             dockWindow.isOpaque = false
@@ -198,7 +198,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         if showOn == "dock" || showOn == "both" { NSApp.setActivationPolicy(.regular) }
         isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds, .withTimeZone]
         menu.addItem(withTitle:"Settings...".local, action: #selector(openSetting), keyEquivalent: "")
-        menu.addItem(withTitle:"About AirBattery".local, action: #selector(openAbout), keyEquivalent: "")
+        menu.addItem(withTitle:"About OpenAirBattery".local, action: #selector(openAbout), keyEquivalent: "")
         
         //处理旧版偏好设置
         if let alertList = (ud.object(forKey: "alertList") ?? []) as? [String] {
@@ -226,8 +226,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         IOBluetoothDevice.register(forConnectNotifications: self, selector: #selector(deviceIsConnected(notification:fromDevice:)))
         NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(handleURLEvent(_:replyEvent:)), forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
         //if let window = NSApplication.shared.windows.first { window.close() }
-        launchAtLogin = NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "com.lihaoyun6.AirBatteryHelper" }
-        print("⚙️ Launch AirBattery at login = \(launchAtLogin)")
+        launchAtLogin = NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "com.wm1634208243.OpenAirBatteryHelper" }
+        print("⚙️ Launch OpenAirBattery at login = \(launchAtLogin)")
         print("⚙️ Icon mode = \(showOn)")
         if ncGroupID != "" { if nearCast { netcastService.resume() } }
         if let result = process(path: "/usr/sbin/system_profiler", arguments: ["SPBluetoothDataType", "-json"]) { SPBluetoothDataModel.shared.data = result }
@@ -278,13 +278,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
     
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         let opts: ProcessInfo.ActivityOptions = [.automaticTerminationDisabled, .suddenTerminationDisabled]
-        keepAliveActivity = ProcessInfo.processInfo.beginActivity(options: opts, reason: "AirBattery menu bar monitoring")
+        keepAliveActivity = ProcessInfo.processInfo.beginActivity(options: opts, reason: "OpenAirBattery menu bar monitoring")
 
         if showOn == "dock" || showOn == "both" {
             let tipID = "ab.docktile-power.note"
             let never = ud.object(forKey: "neverRemindMe") as! [String]
             if !never.contains(tipID) {
-                let alert = createAlert(title: "AirBattery Tips".local, message: "Displaying AirBattery on the Dock will consume more power, it is better to use Menu Bar mode or Widgets.".local, button1: "Don't remind me again", button2: "OK")
+                let alert = createAlert(title: "OpenAirBattery Tips".local, message: "Displaying OpenAirBattery on the Dock will consume more power, it is better to use Menu Bar mode or Widgets.".local, button1: "Don't remind me again", button2: "OK")
                 if alert.runModal() == .alertFirstButtonReturn { ud.setValue(never + [tipID], forKey: "neverRemindMe") }
             }
         }
@@ -293,7 +293,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
             let tipID = "ab.third-party-device.note"
             let never = ud.object(forKey: "neverRemindMe") as! [String]
             if !never.contains(tipID) {
-                let alert = createAlert(title: "AirBattery Tips".local, message: "If some of your devices shows battery level in the Bluetooth menu, but AirBattery doesn't find it. Try disconnecting and reconnecting it, and wait a few minutes.".local, button1: "Don't remind me again", button2: "OK")
+                let alert = createAlert(title: "OpenAirBattery Tips".local, message: "If some of your devices shows battery level in the Bluetooth menu, but OpenAirBattery doesn't find it. Try disconnecting and reconnecting it, and wait a few minutes.".local, button1: "Don't remind me again", button2: "OK")
                 if alert.runModal() == .alertFirstButtonReturn { ud.setValue(never + [tipID], forKey: "neverRemindMe") }
             }
             // Bootstrap Enhanced HID scan incrementally with a short initial window
@@ -401,7 +401,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
     @objc func handleURLEvent(_ event: NSAppleEventDescriptor, replyEvent: NSAppleEventDescriptor) {
         if let urlString = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
            let url = URL(string: urlString) {
-            if url.scheme == "airbattery"{
+            if url.scheme == "openairbattery"{
                 switch url.host {
                 case "writedata" :
                     print("Writing data to disk...")
@@ -516,7 +516,7 @@ func refeshPinnedBar(unpin: String? = nil) {
 
 @discardableResult
 func ensureLoginItem(enabled: Bool) -> Bool {
-    let helperBundleIdentifier = "com.lihaoyun6.AirBatteryHelper"
+    let helperBundleIdentifier = "com.wm1634208243.OpenAirBatteryHelper"
     if #available(macOS 13.0, *) {
         do {
             if enabled {
@@ -526,12 +526,12 @@ func ensureLoginItem(enabled: Bool) -> Bool {
             }
             return true
         } catch {
-            NSLog("[AirBattery] SMAppService register/unregister failed: \(error.localizedDescription)")
+            NSLog("[OpenAirBattery] SMAppService register/unregister failed: \(error.localizedDescription)")
             return false
         }
     } else {
         let ok = SMLoginItemSetEnabled(helperBundleIdentifier as CFString, enabled)
-        if !ok { NSLog("[AirBattery] SMLoginItemSetEnabled failed for \(helperBundleIdentifier)") }
+        if !ok { NSLog("[OpenAirBattery] SMLoginItemSetEnabled failed for \(helperBundleIdentifier)") }
         return ok
     }
 }

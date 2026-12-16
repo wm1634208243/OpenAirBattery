@@ -63,7 +63,7 @@ class AirBatteryModel {
         return devices
     }
     static let machineType = ud.string(forKey: "machineType") ?? "Mac"
-    static let key = "com.lihaoyun6.AirBattery.widget"
+    static let key = "com.wm1634208243.OpenAirBattery.widget"
     
     static func updateDevice(_ device: Device) {
         //let blockedItems = (ud.object(forKey: "blockedDevices") as? [String]) ?? [String]()
