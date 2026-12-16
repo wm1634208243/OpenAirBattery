@@ -1,67 +1,45 @@
-# 
-<p align="center">
-<img src="./AirBattery/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" width="200" height="200" />
-<h1 align="center">AirBattery</h1>
-<h3 align="center">Get battery usage of all devices on Mac and show them on the Dock / StatusBar / Widgets!<br><a href="./README_zh.md">[中文版本]</a><br><a href="https://lihaoyun6.github.io/airbattery/">[Landing Page]</a></h3> 
-</p>
+# OpenAirBattery
 
-## Screenshots
-<p align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./img/preview_dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="./img/preview.png">
-  <img alt="QuickRecorder Screenshots" src="./img/preview.png" width="840"/>
-</picture>
-</p>
+Battery levels of all your devices on the Mac menu bar, Dock and widgets: your Mac, iPhone, iPad, Apple Watch, AirPods, Magic accessories and third-party Bluetooth keyboards and mice.
 
-## Installation and Usage
-### System Requirements:
-- macOS 11.0 and Later  
+![Preview](img/preview.png)
 
-### Installation:
-Download the latest installation file [here](../../releases/latest) or install via Homebrew:  
+OpenAirBattery is a community-maintained fork of [AirBattery](https://github.com/lihaoyun6/AirBattery) by lihaoyun6. It is **not** affiliated with or endorsed by the original author. All credit for the original work goes to the author of AirBattery.
+
+## Differences from AirBattery
+
+- Fixed a kernel `EXC_GUARD` log that was emitted twice per second while the app was running ([upstream #207](https://github.com/lihaoyun6/AirBattery/issues/207)).
+- Fixed a concurrency bug in the device list that could cause duplicate rows and crashes after wake ([#111](https://github.com/lihaoyun6/AirBattery/issues/111), [#124](https://github.com/lihaoyun6/AirBattery/issues/124), [#128](https://github.com/lihaoyun6/AirBattery/issues/128)).
+- Fixed "Discover more BLE devices" reconnecting to peripherals without a battery service on every scan cycle, which kept the Mac from sleeping ([#132](https://github.com/lihaoyun6/AirBattery/issues/132)).
+- Battery levels are clamped to 0–100 ([#76](https://github.com/lihaoyun6/AirBattery/issues/76)).
+- New bundle identifiers (`com.wm1634208243.OpenAirBattery*`) and URL scheme (`openairbattery://`), so it can be installed next to AirBattery.
+- Own Sparkle update feed and signing key. Automatic update checks are off until a release is published.
+
+These fixes have also been submitted upstream as [lihaoyun6/AirBattery#226](https://github.com/lihaoyun6/AirBattery/pull/226).
+
+## Requirements
+
+- macOS 12 or later (upstream supports macOS 11; the project file is unchanged, but current Xcode versions cannot build for 11).
+- Xcode with the macOS SDK, to build from source. There is no prebuilt release yet.
+
+## Building
 
 ```bash
-brew install lihaoyun6/tap/airbattery
+./scripts/build.sh
 ```
 
-### Usage: 
-- After AirBattery is started, it will be displayed on both the Dock and the status bar by default, or only one of them (can be configured)  
+This produces an ad-hoc signed app under `build/DerivedData/Build/Products/Release/`. An ad-hoc signature is fine for a quick test, but macOS treats every rebuild as a different app, so permissions have to be granted again.
 
-- AirBattery will automatically search for all devices supported by the **"Nearbility Engine"** without manual configuration.  
-- Click the Dock icon / status bar icon, or add a widget to view the battery usage of your devices.  
-- You can also use the **"Nearcast"** feature to check the battery usage of other Macs and their peripherals in the LAN at any time.  
-- You can also change the status bar icon to a real-time battery icon in preferences, just like the one that comes with the system.  
-- If necessary, you can hide certain devices in the Dock menu or status bar menu, and unhide them at any time.  
+For a stable identity on your own Mac, create a self-signed code signing certificate (Keychain Access → Certificate Assistant → Create a Certificate → type "Code Signing", then trust it for code signing) and pass its name:
 
-## Q&A
-**1. Why is my iPhone / iPad / Apple Watch not showing up?**
-> Please make sure the iPhone / iPad has trusted this Mac ***(and connected the Mac with a data cable at least once while AirBattery is running to pair)***. Then just make sure it is on the same LAN as the Mac.  
+```bash
+CODE_SIGN_IDENTITY="My Certificate Name" ./scripts/build.sh
+```
 
-**2. Does my Apple Watch need to be pre-connected?**
-> No, when AirBattery detects a paired iPhone via WiFi or USB, it will automatically read the battery data of the Apple Watch paired with it **(iPhone discovered via Bluetooth does not support reading the watch battery!)** 
+With a self-signed certificate the app needs the `com.apple.security.cs.disable-library-validation` entitlement, which is already set in `AirBattery/AirBattery.entitlements`: the certificate has no Team ID, and macOS would otherwise refuse to load the embedded Sparkle framework. Remove that entitlement if you sign with an Apple Developer certificate.
 
-**3. Why do some device name have a ⚠️ symbol?**
-> If this symbol appears, it means that the device has not updated its battery information for more than ten minutes, and may be offline or turned off.  
+Apps signed with a self-signed certificate or ad-hoc are only trusted on the Mac that built them. Distributing to other people requires a paid Apple Developer account (Developer ID + notarization).
 
-**4. My iPhone is not connected to WiFi, can I get the battery info?**
-> Please install AirBattery v1.1.2 or higher, enable the **`iPhone / iPad(Cellular) over BT`** in the preferences, and keep the device's Bluetooth turned on ***(Only supports iPhone or cellular iPad!)***  
+## License
 
-**5. Why does AirBattery need Bluetooth permission?**
-> AirBattery needs Bluetooth to capture packets from peripheral devices in order to parse their battery information.  
-
-## Donate
-<img src="./img/donate.png" width="350"/>
-
-## Thanks
-[libimobiledevice](https://github.com/libimobiledevice/libimobiledevice) @libimobiledevice  
-> AirBattery uses executable files and runtime libraries compiled from libimobiledevice based on version `73b6fd1`. Feel free to compile and replace them if in doubt.
-
-[comptest](https://gist.github.com/nikias/ebc6e975dc908f3741af0f789c5b1088) @nikias  
-> AirBattery uses executable files compiled based on this source code. Feel free to compile and replace them if in doubt.  
-
-[MultipeerKit](https://github.com/insidegui/MultipeerKit) @insidegui  
-> AirBattery uses MultipeerKit for symmetric multi-end communication within the LAN  
-
-[ChatGPT](https://chat.openai.com) @OpenAI  
-> Some of the code in this project is generated or refactored by ChatGPT.  
+GNU Affero General Public License v3.0, see [LICENSE](LICENSE). If you distribute this app or a modified version, you must provide the corresponding source code under the same license.
