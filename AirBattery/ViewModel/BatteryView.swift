@@ -16,7 +16,8 @@ struct BatteryView: View {
                 Image("batt_outline_bold")
                 Group{
                     Rectangle()
-                        .fill(Color(getPowerColor(item)))
+                        // 与系统电池面板一致使用单色，仅低电量为红色
+                        .fill(item.batteryLevel <= 10 ? .red : .primary)
                         .frame(width: width, height: 8, alignment: .leading)
                         .clipShape(RoundedRectangle(cornerRadius: 1.5, style: .continuous))
                 }.offset(x:2)
