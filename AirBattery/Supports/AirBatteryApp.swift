@@ -461,6 +461,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
             let ibStatus = InternalBattery.status
             if ibStatus.hasBattery && showThisMacInList { allDevices.insert(ib2ab(ibStatus), at: 0) }
             let contentView = NSHostingController(rootView: popover(fromDock: false, allDevice: allDevices))
+            // NSPopover hosts SwiftUI separately from Settings; inherit the current system appearance
+            // so semantic foreground colors remain readable over the menu material in both modes.
+            menuPopover.appearance = NSApp.effectiveAppearance
             menuPopover.setValue(true, forKeyPath: "shouldHideAnchor")
             menuPopover.contentViewController = contentView
             menuPopover.behavior = .transient

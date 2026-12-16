@@ -84,6 +84,17 @@ struct AccessoryPowerSource {
     let isCharging: Bool
     let isCharged: Bool
 
+    var isSupportedBatteryAccessory: Bool {
+        guard isPresent else { return false }
+        if ["Mouse", "Keyboard", "Trackpad"].contains(where: { category.localizedCaseInsensitiveContains($0) }) {
+            return true
+        }
+        guard category.localizedCaseInsensitiveContains("Headset")
+                || category.localizedCaseInsensitiveContains("Headphones") else { return false }
+        guard let part else { return true }
+        return ["left", "right", "case"].contains(part.lowercased())
+    }
+
     // pmset 输出多个独立 plist。任一文档损坏时保留上次快照，不能把读取失败当成全部离线。
     static func parse(_ output: String) -> [AccessoryPowerSource]? {
         let fragments = output.components(separatedBy: "</plist>")

@@ -372,9 +372,15 @@ class MagicBattery {
     }
 
     func getAccessoryPowerSources() {
-        guard readBTDevice,
-              let output = process(path: "/usr/bin/pmset", arguments: ["-g", "accps", "-xml"], timeout: 2),
-              let sources = AccessoryPowerSource.parse(output) else { return }
+        guard readBTDevice else { return }
+        guard let output = process(path: "/usr/bin/pmset", arguments: ["-g", "accps", "-xml"], timeout: 5) else {
+            print("⚠️ Accessory power snapshot unavailable: pmset returned no output")
+            return
+        }
+        guard let sources = AccessoryPowerSource.parse(output) else {
+            print("⚠️ Accessory power snapshot could not be parsed")
+            return
+        }
         let pairedDevices = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []
         let now = Date().timeIntervalSince1970
         var headphoneGroups: [String: [Device]] = [:]
@@ -432,6 +438,7 @@ class MagicBattery {
             AirBatteryModel.updateDevice(device)
         }
         AirBatteryModel.updateAccessoryHeadphones(headphoneGroups, at: now)
+        print("ℹ️ Accessory power snapshot: \(sources.filter(\.isSupportedBatteryAccessory).count) supported sources, \(AirBatteryModel.Devices.count) battery devices")
     }
 
     private func batteryPercent(in info: [String: Any]) -> Int? {
