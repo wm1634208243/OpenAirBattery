@@ -574,6 +574,31 @@ func getHeadphoneModel(_ model: String) -> String {
     }
 }
 
+// 应用自带的图标图片与系统符号名称不一致时的对应关系
+let deviceSymbolNames: [String: String] = [
+    "macbook": "laptopcomputer", "macbook.gen1": "laptopcomputer", "macmini.fill": "macmini", "macstudio.fill": "macstudio",
+    "keyboard.fill": "keyboard", "computermouse.fill": "computermouse", "magicmouse.fill": "magicmouse",
+    "trackpad.fill": "trackpad", "gamecontroller.fill": "gamecontroller", "hifispeaker.fill": "hifispeaker",
+    "airpod3.left": "airpod.left", "airpod4.left": "airpod.left", "airpodpro.left": "airpod.left",
+    "airpod3.right": "airpod.right", "airpod4.right": "airpod.right", "airpodpro.right": "airpod.right",
+    "airpods.case.fill": "airpods.chargingcase", "airpods1.case.fill": "airpods.chargingcase",
+    "airpods3.case.fill": "airpods.chargingcase", "airpods4.case.fill": "airpods.chargingcase",
+    "airpodspro.case.fill": "airpods.chargingcase", "airpods3": "airpods", "airpods4": "airpods", "airpodspro": "airpods",
+]
+
+// 设备图标对应的系统符号；返回 nil 表示系统没有对应符号（如 Beats 系列），沿用项目自带的图片
+func deviceSymbolName(_ device: Device) -> String? {
+    let name = getDeviceIcon(device)
+    let symbol = deviceSymbolNames[name] ?? name
+    return NSImage(systemSymbolName: symbol, accessibilityDescription: nil) == nil ? nil : symbol
+}
+
+// 与系统电池面板一致，优先用系统符号绘制设备图标
+func deviceIconImage(_ device: Device) -> Image {
+    if let symbol = deviceSymbolName(device) { return Image(systemName: symbol) }
+    return Image(getDeviceIcon(device))
+}
+
 func getDeviceIcon(_ d: Device) -> String {
     switch d.deviceType {
     case "blank":

@@ -128,7 +128,7 @@ struct MultiBatteryView: View {
                                             .offset(x:-0.2, y:1.5)
                                         
                                     } else {
-                                        Image(getDeviceIcon(item))
+                                        deviceIconImage(item)
                                             .resizable()
                                             .aspectRatio(contentMode: .fit)
                                             .colorScheme(darkMode ? .dark : .light)
@@ -172,7 +172,7 @@ struct MultiBatteryView: View {
                                             .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
                                             .foregroundColor(Color(getPowerColor(item)))
                                     }.rotationEffect(Angle(degrees: 135))
-                                    Image(getDeviceIcon(item))
+                                    deviceIconImage(item)
                                         .resizable()
                                         .aspectRatio(contentMode: .fit)
                                         .colorScheme(darkMode ? .dark : .light)
@@ -440,7 +440,7 @@ struct popover: View {
                              .frame(height: 24, alignment: .center)
                              .padding(.horizontal, 8)*/
                             let ib = ib2ab(InternalBattery.status)
-                            Image(getDeviceIcon(ib))
+                            deviceIconImage(ib)
                                 .resizable()
                                 .aspectRatio(contentMode: .fit)
                                 .foregroundColor(.blackWhite)
@@ -465,7 +465,7 @@ struct popover: View {
                     ForEach(allDevices.indices, id: \.self) { index in
                         VStack(spacing: 0){
                                 HStack {
-                                    Image(getDeviceIcon(allDevices[index]))
+                                    deviceIconImage(allDevices[index])
                                         .resizable()
                                         .aspectRatio(contentMode: .fit)
                                         .foregroundColor(.blackWhite)
@@ -734,7 +734,7 @@ struct popover: View {
                                             refeshPinnedBar()
                                         }
                                     }, label: {
-                                        Image(getDeviceIcon(hiddenDevices[index]))
+                                        deviceIconImage(hiddenDevices[index])
                                             .resizable()
                                             .aspectRatio(contentMode: .fit)
                                             .frame(width: 20, height: 20, alignment: .center)
@@ -819,7 +819,7 @@ struct nearcastView: View {
             ForEach(devices.indices, id: \.self) { index in
                 VStack(spacing: 0){
                     HStack {
-                        Image(getDeviceIcon(devices[index]))
+                        deviceIconImage(devices[index])
                             .resizable()
                             .aspectRatio(contentMode: .fit)
                             .foregroundColor(.blackWhite)

@@ -23,6 +23,17 @@ let systemUUID = getMacDeviceUUID()
 var dockWindow = AutoHideWindow()
 var menuPopover = NSPopover()
 
+// 固定在菜单栏上的设备图标
+func deviceStatusBarIcon(_ device: Device) -> NSImage {
+    if let symbol = deviceSymbolName(device),
+       let image = NSImage(systemSymbolName: symbol, accessibilityDescription: device.deviceName)?
+           .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)) {
+        return image
+    }
+    return NSImage(named: getDeviceIcon(device))!.resized(to: NSSize(width: 17, height: 17))
+}
+
+
 // 每秒读取一次键盘、鼠标等设备的电量；读取本身只需几毫秒，串行执行避免重叠
 var liveBatteryTimer: DispatchSourceTimer?
 
@@ -512,8 +523,7 @@ func refeshPinnedBar(unpin: String? = nil) {
         } else {
             let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
             if let button = statusItem.button {
-                let icon = getDeviceIcon(device)
-                let image = NSImage(named: icon)!.resized(to: NSSize(width: 17, height: 17))
+                let image = deviceStatusBarIcon(device)
                 image.isTemplate = true
                 button.image = image
                 button.title = "\(device.batteryLevel)\(device.isCharging != 0  ? "⚡︎" : "%")"
