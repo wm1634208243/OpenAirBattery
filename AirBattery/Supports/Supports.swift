@@ -375,6 +375,9 @@ func getMonoNum(_ num: Int, count: Int = 3, bold: Bool = false) -> String {
     return String(repeating: "  ", count: (count - output.count)) + output.joined()
 }
 
+// “内置电池样式”为隐藏时，弹窗、程序坞和小组件都不显示这台 Mac 的电量
+var showThisMacInList: Bool { (ud.object(forKey: "showThisMac") as? String ?? "hidden") != "hidden" }
+
 func ib2ab(_ ib: iBattery) -> Device {
     @AppStorage("machineType") var machineType = "mac"
     @AppStorage("deviceName") var deviceName = "Mac"

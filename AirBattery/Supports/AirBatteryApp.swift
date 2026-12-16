@@ -92,7 +92,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
     @AppStorage("ncGroupID") var ncGroupID = ""
     @AppStorage("nearCast") var nearCast = false
     @AppStorage("launchAtLogin") var launchAtLogin = false
-    @AppStorage("intBattOnStatusBar") var intBattOnStatusBar = true
+    @AppStorage("intBattOnStatusBar") var intBattOnStatusBar = false
     @AppStorage("batteryPercent") var batteryPercent = "outside"
     @AppStorage("alertSound") var alertSound = true
     @AppStorage("readBTHID") var readBTHID = true
@@ -132,7 +132,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         } else {
             var allDevices = AirBatteryModel.getAll()
             let ibStatus = InternalBattery.status
-            if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
+            if ibStatus.hasBattery && showThisMacInList { allDevices.insert(ib2ab(ibStatus), at: 0) }
             let contentViewSwiftUI = popover(fromDock: true, allDevice: allDevices)
             let contentView = NSHostingView(rootView: contentViewSwiftUI)
             let hiddenRow = AirBatteryModel.getBlackList().count > 0 ? 1 : 0
@@ -284,7 +284,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
             if ib.hasBattery && intBattOnStatusBar {
                 iconView.frame = NSRect(x: 0, y: 0, width: 42, height: 21.5)
             } else {
-                iconView.frame = NSRect(x: 0, y: 0, width: 36, height: 21.5)
+                iconView.frame = NSRect(x: 0, y: 0, width: 28, height: 21.5)
             }
             button.image = NSImage()
             button.addSubview(iconView)
@@ -385,7 +385,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         dockWindow.orderOut(nil)
         var allDevices = AirBatteryModel.getAll()
         let ibStatus = InternalBattery.status
-        if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
+        if ibStatus.hasBattery && showThisMacInList { allDevices.insert(ib2ab(ibStatus), at: 0) }
         let contentViewSwiftUI = popover(fromDock: false, allDevice: allDevices)
         let contentView = NSHostingView(rootView: contentViewSwiftUI)
         let hiddenRow = AirBatteryModel.getBlackList().count > 0 ? 1 : 0
@@ -410,7 +410,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         if let button = statusBarItem.button, !menuPopover.isShown {
             var allDevices = AirBatteryModel.getAll()
             let ibStatus = InternalBattery.status
-            if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
+            if ibStatus.hasBattery && showThisMacInList { allDevices.insert(ib2ab(ibStatus), at: 0) }
             let contentView = NSHostingController(rootView: popover(fromDock: false, allDevice: allDevices))
             menuPopover.setValue(true, forKeyPath: "shouldHideAnchor")
             menuPopover.contentViewController = contentView

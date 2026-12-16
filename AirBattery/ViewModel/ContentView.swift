@@ -49,7 +49,7 @@ class AppearanceMonitor: ObservableObject {
 }
 
 struct MultiBatteryView: View {
-    @AppStorage("showThisMac") var showThisMac = "icon"
+    @AppStorage("showThisMac") var showThisMac = "hidden"
     @AppStorage("carouselMode") var carouselMode = true
     @AppStorage("appearance") var appearance = "auto"
     @AppStorage("showOn") var showOn = "sbar"
@@ -307,7 +307,7 @@ struct popover: View {
     func reloadDevices() {
         allDevices = AirBatteryModel.getAll()
         let ibStatus = InternalBattery.status
-        if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
+        if ibStatus.hasBattery && showThisMacInList { allDevices.insert(ib2ab(ibStatus), at: 0) }
         hiddenDevices = AirBatteryModel.getBlackList()
         guard !fromDock else { return }
         DispatchQueue.main.async {
@@ -405,7 +405,7 @@ struct popover: View {
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                                     allDevices = AirBatteryModel.getAll()
                                     let ibStatus = InternalBattery.status
-                                    if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
+                                    if ibStatus.hasBattery && showThisMacInList { allDevices.insert(ib2ab(ibStatus), at: 0) }
                                     allNearcast = getFiles(withExtension: "json", in: ncFolder)
                                 }
                             }
@@ -615,7 +615,7 @@ struct popover: View {
                                         } else {
                                             Text("\(allDevices[index].batteryLevel)%")
                                                 .foregroundColor((allDevices[index].batteryLevel <= 10) ? Color.darkMyRed : .primary)
-                                                .font(.system(size: 11))
+                                                .font(.system(size: 13).monospacedDigit())
                                             BatteryView(item: allDevices[index])
                                                 .scaleEffect(0.85)
                                         }
@@ -941,7 +941,7 @@ struct nearcastView: View {
                             if devices[index].hasBattery {
                                 Text("\(devices[index].batteryLevel)%")
                                     .foregroundColor((devices[index].batteryLevel <= 10) ? Color.darkMyRed : .primary)
-                                    .font(.system(size: 11))
+                                    .font(.system(size: 13).monospacedDigit())
                                 BatteryView(item: devices[index])
                                     .scaleEffect(0.85)
                             }

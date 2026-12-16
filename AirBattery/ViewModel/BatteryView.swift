@@ -9,47 +9,31 @@ import SwiftUI
 
 struct BatteryView: View {
     var item: Device
+
+    // 与系统电池面板一致：外框用 battery.0，电量用 battery.100 按比例遮罩，充电时改用 battery.100.bolt
     var body: some View {
-        let width = round(max(1, min(19, Double(item.batteryLevel)/100*19)))
-        ZStack{
-            ZStack(alignment: .leading) {
-                Image("batt_outline_bold")
-                Group{
-                    Rectangle()
-                        // 与系统电池面板一致使用单色，仅低电量为红色
-                        .fill(item.batteryLevel <= 10 ? .red : .primary)
-                        .frame(width: width, height: 8, alignment: .leading)
-                        .clipShape(RoundedRectangle(cornerRadius: 1.5, style: .continuous))
-                }.offset(x:2)
-            }
-            //.frame(width: 25.5, height: 12, alignment: .leading)
-            if item.deviceID == "@MacInternalBattery" {
-                if item.acPowered {
-                    Image("batt_" + ((item.isCharging != 0 || item.isCharged) ? "bolt" : "plug") + "_mask")
-                        .blendMode(.destinationOut)
-                        .offset(x:-1.5)
-                    Image("batt_" + ((item.isCharging != 0 || item.isCharged) ? "bolt" : "plug"))
-                        .offset(x:-1.5)
-                        .foregroundColor(.blackWhite)
-                }
-            }else{
-                if item.isCharging != 0 {
-                    Image("batt_" + ((item.isCharging == 5) ? "plug" : "bolt") + "_mask")
-                        .blendMode(.destinationOut)
-                        .offset(x:-1.5)
-                    Image("batt_" + ((item.isCharging == 5) ? "plug" : "bolt"))
-                        .offset(x:-1.5)
-                        .foregroundColor(.blackWhite)
-                }
-            }
-        }.compositingGroup()
+        ZStack(alignment: .leading) {
+            Image(systemName: "battery.0").resizable().scaledToFit().frame(height: 11)
+            Image(systemName: item.isCharging != 0 ? "battery.100.bolt" : "battery.100").resizable().scaledToFit().frame(height: 11)
+                .mask(
+                    GeometryReader { geo in
+                        // 电量从外框内侧开始，到电池主体右端为止，不含右侧的极头
+                        let inset = geo.size.width * 0.05
+                        let span = geo.size.width * 0.88 * Double(min(max(item.batteryLevel, 0), 100)) / 100
+                        HStack(spacing: 0) {
+                            Color.black.frame(width: item.batteryLevel > 0 ? inset + span : 0)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                )
+        }
     }
 }
 
 struct mainBatteryView: View {
     @State var item: iBattery = InternalBattery.status
     @Environment(\.colorScheme) var colorScheme
-    @AppStorage("intBattOnStatusBar") var intBattOnStatusBar = true
+    @AppStorage("intBattOnStatusBar") var intBattOnStatusBar = false
     @AppStorage("colorfulBattery") var colorfulBattery = false
     @AppStorage("iosBatteryStyle") var iosBatteryStyle = false
     @AppStorage("batteryPercent") var batteryPercent = "outside"
@@ -144,10 +128,10 @@ struct mainBatteryView: View {
                     }.compositingGroup()
                 }
             } else {
-                Image("bolt.square.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 16, height: 16)
+                // 不显示本机电量时的菜单栏图标
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.primary)
             }
         }
         .onReceive(dockTimer) { t in refeshPinnedBar() }
@@ -170,12 +154,12 @@ struct mainBatteryView: View {
                         }
                     }
                 } else {
-                    if width != 36 { setStatusBar(width: 36) }
+                    if width != 28 { setStatusBar(width: 28) }
                 }
             } else {
                 if test_debug {
                     let width = statusBarItem.button?.frame.size.width
-                    if width != 36 { setStatusBar(width: 36) }
+                    if width != 28 { setStatusBar(width: 28) }
                     InternalBattery.status = iBattery(hasBattery: test_hasib, isCharging: !test_full, isCharged: false, acPowered: test_ac, timeLeft: "", batteryLevel: test_iblevel)
                     item = InternalBattery.status
                 }

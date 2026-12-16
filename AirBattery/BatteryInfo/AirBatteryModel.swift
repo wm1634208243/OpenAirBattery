@@ -168,7 +168,7 @@ class AirBatteryModel {
         
         var devices = getAll(reverse: revList)
         let ibStatus = InternalBattery.status
-        if ibStatus.hasBattery { devices.insert(ib2ab(ibStatus), at: 0) }
+        if ibStatus.hasBattery && showThisMacInList { devices.insert(ib2ab(ibStatus), at: 0) }
         do {
             let jsonData = try JSONEncoder().encode(devices)
             try jsonData.write(to: getJsonURL())

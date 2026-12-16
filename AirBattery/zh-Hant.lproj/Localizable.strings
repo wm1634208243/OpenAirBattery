@@ -85,7 +85,7 @@
 "Get the battery usage of some Bluetooth peripherals like mouse, keyboard, headphone or etc.\n\nIf some of your device is not shown, try enabling \"Discover more BT devices\" or \"Discover more BLE devices\"" = "獲取某些受支援的藍芽裝置的電量資訊 (滑鼠、鍵盤、耳機等)\n\n如果部分裝置沒有顯示出來, 請嘗試啟用\"發現更多常規藍芽裝置\" 或 \"發現更多低功耗藍芽裝置\"";
  "Get the battery usage of more third-party Bluetooth devices\n\nBattery data will be updated when devices are reconnected to the Mac or the Mac wakes up." = "獲取更多第三方常規藍芽裝置的電量資訊\n\n\僅當這些裝置剛被連線時或 Mac 被喚醒時, 電池資料才會更新.";
 "Try to get the battery usage of any Bluetooth device that OpenAirBattery can find\n\nWARNING: This is a BETA feature and may cause unexpected errors!" = "嘗試掃描周邊所有的 BLE 裝置, 即使它可能不屬於您\n\n請注意: 這是一項測試版功能, 可能會導致未知的錯誤!";
-"Show or hide this Mac's built-in battery in the Dock icon" = "在 Dock 圖示中顯示此 Mac 的內建電池, 或將其從 Dock 圖示上隱藏";
+"Show or hide this Mac's built-in battery in the menu bar list, the Dock icon and widgets" = "在選單列列表、Dock 圖示和小工具中顯示此 Mac 的內建電池, 或將其隱藏";
 "Cycle through all found devices in the Dock icon" = "在 Dock 圖示中迴圈顯示所有已發現的裝置";
 "If the difference in battery usage between the left and right earbuds is less than this value, OpenAirBattery will show them as one device." = "若一副立體聲耳機的左右兩側的電量差距小於此值, OpenAirBattery 會將它們合併顯示為一個裝置.";
 "System Default" = "跟隨系統預設";

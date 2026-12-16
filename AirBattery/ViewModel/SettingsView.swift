@@ -268,11 +268,11 @@ struct NearcastView: View {
 
 struct DisplayView: View {
     @AppStorage("appearance") var appearance = "auto"
-    @AppStorage("showThisMac") var showThisMac = "icon"
+    @AppStorage("showThisMac") var showThisMac = "hidden"
     @AppStorage("carouselMode") var carouselMode = true
     @AppStorage("colorfulBattery") var colorfulBattery = false
     @AppStorage("iosBatteryStyle") var iosBatteryStyle = false
-    @AppStorage("intBattOnStatusBar") var intBattOnStatusBar = true
+    @AppStorage("intBattOnStatusBar") var intBattOnStatusBar = false
     @AppStorage("batteryPercent") var batteryPercent = "outside"
     @AppStorage("hideLevel") var hideLevel = 90
     @AppStorage("disappearTime") var disappearTime = 20
@@ -321,7 +321,7 @@ struct DisplayView: View {
                         Text("Dark").tag("true")
                     }.pickerStyle(.segmented)
                     Divider().opacity(0.5)
-                    SPicker("Built-in Battery Style", selection: $showThisMac, tips: "Show or hide this Mac's built-in battery in the Dock icon") {
+                    SPicker("Built-in Battery Style", selection: $showThisMac, tips: "Show or hide this Mac's built-in battery in the menu bar list, the Dock icon and widgets") {
                         Text("Hidden").tag("hidden")
                         Text("Device Icon").tag("icon")
                         Text("Percent").tag("percent")
