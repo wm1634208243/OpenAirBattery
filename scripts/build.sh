@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the Release app into build/Release/OpenAirBattery.app (the bundle is still named AirBattery.app).
+# Builds the Release app into build/DerivedData/Build/Products/Release/OpenAirBattery.app.
 #
 # Signing:
 #   CODE_SIGN_IDENTITY unset  -> ad-hoc signature ("-"), for a quick local test only
@@ -17,4 +17,4 @@ xcodebuild -project AirBattery.xcodeproj -scheme AirBattery -configuration Relea
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$IDENTITY" DEVELOPMENT_TEAM="" \
   PROVISIONING_PROFILE_SPECIFIER="" MACOSX_DEPLOYMENT_TARGET="$TARGET" build
 
-echo "Built: $(pwd)/build/DerivedData/Build/Products/Release/AirBattery.app"
+echo "Built: $(pwd)/build/DerivedData/Build/Products/Release/OpenAirBattery.app"
