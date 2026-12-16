@@ -23,11 +23,5 @@
 	<string>Scriptable</string>
 	<key>CFBundleDisplayName</key>
 	<string>OpenAirBattery</string>
-	<key>SUEnableAutomaticChecks</key>
-	<false/>
-	<key>SUFeedURL</key>
-	<string>https://raw.githubusercontent.com/wm1634208243/OpenAirBattery/main/appcast.xml</string>
-	<key>SUPublicEDKey</key>
-	<string>Of+FFKJ+1dCn7M6qmaeb6Cycv5yaCkoyj6+LRZwJYJY=</string>
 </dict>
 </plist>

@@ -16,3 +16,13 @@
 "Selected devices" = "Selected devices";
 "No scanned devices yet. You can add a device by name." = "No scanned devices yet. You can add a device by name.";
 "Not recently seen" = "Not recently seen";
+
+/* Application updates */
+"Update" = "Updates";
+"Check for Updates…" = "Check for Updates…";
+"Updates are downloaded manually from GitHub." = "Updates are downloaded manually from GitHub.";
+"Checking for updates…" = "Checking for updates…";
+"No newer release is available." = "No newer release is available.";
+"Version %@ is available." = "Version %@ is available.";
+"Open Release Page" = "Open Release Page";
+"Could not check for updates. Try again later." = "Could not check for updates. Try again later.";

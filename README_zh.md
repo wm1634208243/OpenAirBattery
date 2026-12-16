@@ -21,13 +21,13 @@ OpenAirBattery 是 [AirBattery](https://github.com/lihaoyun6/AirBattery)（作�
 - 菜单弹窗和大尺寸小组件共用常规系统字体（设备名 11 pt、百分比 10 pt）、校准后的系统图标、百分比列及电池图形。大尺寸小组件使用六个行位，分隔线延伸到右边缘，设备较多时适配八行。颜色跟随宿主外观。尚未达到完整像素一致，也未在真实小组件宿主中验证完全一致。列表仍可显示 iPhone 等附加设备，因此不保证与系统电池小组件完全一致。
 - “屏蔽设备”设置直接列出已扫描设备的图标和电量，勾选即可屏蔽，白名单模式下勾选表示允许显示。已有名单即使暂无近期数据也会保留，并支持手动输入名称，不增加设备扫描频率。
 - 使用独立的 Bundle ID（`com.wm1634208243.OpenAirBattery*`），可以和 AirBattery 同时安装。目前仍注册上游的 `airbattery://` URL scheme，两者同时安装时可能出现 URL 处理冲突。
-- 使用本项目自己的 Sparkle 更新源和签名密钥。自动更新仍关闭，appcast 为空，后续版本需从 GitHub Releases 手动下载安装。
+- “设置 → 通用 → 检查程序更新”仅在点击时查询 GitHub 最新正式版。如果有新版，可打开下载页手动安装。应用不会在后台检查或自动安装。
 
 最初的性能和并发修复已提交给上游 [lihaoyun6/AirBattery#226](https://github.com/lihaoyun6/AirBattery/pull/226)。
 
 ## 下载与安装
 
-从 [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest) 下载 `OpenAirBattery-1.6.7-universal.pkg`，打开后按安装器提示将应用安装到“应用程序”。无需手动解压。通用 ZIP 仍作为备用下载提供。本次发布说明提供[中英文版本](docs/releases/v1.6.7.md)，维护者为 [wm1634208243](https://github.com/wm1634208243)。
+从 [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest) 下载 `OpenAirBattery-1.6.8-universal.pkg`，打开后按安装器提示将应用安装到“应用程序”。无需手动解压。通用 ZIP 仍作为备用下载提供。本次发布说明提供[中英文版本](docs/releases/v1.6.8.md)，维护者为 [wm1634208243](https://github.com/wm1634208243)。
 
 公开 PKG 安装包未签名，应用使用临时签名，二者均**未经 Apple 公证**。macOS 可能对安装包或应用显示安全提示。核对下载和源码后，如系统提供相关选项，可在“系统设置 → 隐私与安全性”中对相应项目单独选择“仍要打开”，保留全局系统安全保护。本机自签名开发证书不会上传到 GitHub。
 
@@ -51,17 +51,21 @@ OpenAirBattery 是 [AirBattery](https://github.com/lihaoyun6/AirBattery)（作�
 CODE_SIGN_IDENTITY="我的证书名" ./scripts/build.sh
 ```
 
-使用自签名证书时，应用需要 `com.apple.security.cs.disable-library-validation` 权限，`AirBattery/AirBattery.entitlements` 中已经设置，用于在证书没有 Team ID 时加载内嵌的 Sparkle 框架。如果改用 Apple 开发者证书签名，请去掉这个权限。
-
 自签名和临时签名均不具备 Apple 验证的发布者身份，公开下载可能需要手动允许启动。Developer ID 签名和公证需要 Apple 开发者账号，本次发布未配置。
 
 构建脚本生成 `arm64` 和 `x86_64` 两种架构，并使用仓库锁定的 Swift 包版本。构建后运行 `./scripts/package-release.sh`，可校验签名和二进制架构，并生成 ZIP、PKG 安装包及校验值，产物位于 `build/release/`。PKG 未签名且未经公证。在同一构建目录中切换签名身份时，先清理 Xcode 构建产物再重新构建。
 
 ## GitHub 构建与发布
 
-[Build and Release](https://github.com/wm1634208243/OpenAirBattery/actions/workflows/release.yml) 会运行电量数据源和界面检查，构建通用应用，验证包内签名与二进制架构，并上传 PKG 安装包、ZIP、许可证、源码引用及 SHA-256 校验值。构建日志和界面样例作为诊断附件保留。
+[Build and Release](https://github.com/wm1634208243/OpenAirBattery/actions/workflows/release.yml) 会运行电量数据源、界面和更新检查，构建通用应用，验证包内签名与二进制架构，并上传 PKG 安装包、ZIP、许可证、源码引用及 SHA-256 校验值。构建日志和界面样例作为诊断附件保留。
 
-推送 `main`、提交 PR 或手动运行工作流会生成构建附件。推送 `v*` 标签会在全部检查通过后发布 GitHub Release。手动运行工作流并填写标签，可以为已有 Release 补传新的打包附件。标签必须与应用版本一致，并在 `docs/releases/<标签>.md` 中提供双语发布说明。云端使用临时签名，不导入私有签名密钥。发布 GitHub Release 不会自动启用 Sparkle 更新，也不会填充 appcast。
+推送 `main`、提交 PR 或手动运行工作流会生成构建附件。推送 `v*` 标签会在全部检查通过后发布 GitHub Release。手动运行工作流并填写标签，可以为已有 Release 补传新的打包附件。标签必须与应用版本一致，并在 `docs/releases/<标签>.md` 中提供双语发布说明。云端使用临时签名，不导入私有签名密钥。
+
+从 v1.6.7 或更早版本升级时，请直接从 GitHub 下载本次发布。旧版的 Sparkle 按钮无法检测到本次更新。
+
+## 更新检查回归测试
+
+在 macOS 上运行 `python3 scripts/test-release-updates.py`，无需访问 GitHub 即可验证版本比较、HTTP 错误和网络故障处理。加上 `--live` 可额外验证真实的 GitHub 接口。
 
 ## 电量数据源回归检查
 

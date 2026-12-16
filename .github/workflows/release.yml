@@ -36,6 +36,8 @@ jobs:
         run: python3 scripts/test-battery-sources.py
       - name: Presentation regression checks
         run: python3 scripts/test-device-presentation.py
+      - name: Release update regression checks
+        run: python3 scripts/test-release-updates.py
       - name: Build universal app
         run: |
           set -o pipefail
@@ -85,10 +87,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
-          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release create "$RELEASE_TAG" \
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" release/* --clobber
+            gh release edit "$RELEASE_TAG" --notes-file "docs/releases/$RELEASE_TAG.md"
+          else
+            # Attach the installers before publishing so update checks never see an empty release.
+            gh release create "$RELEASE_TAG" release/* \
               --verify-tag --title "OpenAirBattery $RELEASE_TAG" \
               --notes-file "docs/releases/$RELEASE_TAG.md"
           fi
-          gh release upload "$RELEASE_TAG" release/* --clobber
-          gh release edit "$RELEASE_TAG" --notes-file "docs/releases/$RELEASE_TAG.md"

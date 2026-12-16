@@ -21,13 +21,13 @@ OpenAirBattery is a community-maintained fork of [AirBattery](https://github.com
 - Menu popovers and the large widget share regular system typography (11 pt names and 10 pt percentages), calibrated system symbols, percentage columns, and a single battery glyph. The large widget uses six row slots with separators that extend to its edge, adapting to eight slots when needed. Colors follow the host appearance. Full pixel parity with Apple’s widget has not been achieved or verified in the live widget host. The list can include additional devices such as an iPhone, so it may differ from Apple's Batteries widget.
 - Blocklist settings show scanned devices with icons and battery levels. Check to block, or check to allow in allowlist mode. Saved names remain available without recent scan data, and manual name entry is supported. The chooser reuses existing scans.
 - Separate bundle identifiers (`com.wm1634208243.OpenAirBattery*`) allow installation alongside AirBattery. The inherited `airbattery://` URL scheme is still registered, so URL handling can overlap when both apps are installed.
-- Own Sparkle update feed and signing key. Automatic updates remain disabled and the appcast is empty. Download updates manually from GitHub Releases.
+- Settings → General → Check for Updates queries the latest stable GitHub Release only when clicked. When a newer version is available, open its download page and install it manually. There are no background checks or automatic installs.
 
 The original performance and concurrency fixes were submitted upstream as [lihaoyun6/AirBattery#226](https://github.com/lihaoyun6/AirBattery/pull/226).
 
 ## Download and install
 
-Download `OpenAirBattery-1.6.7-universal.pkg` from [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest), open it, and follow Installer to place the app in Applications. No manual archive extraction is needed. The universal ZIP remains available as an alternative. Release notes are available in [English and Chinese](docs/releases/v1.6.7.md). Maintained by [wm1634208243](https://github.com/wm1634208243).
+Download `OpenAirBattery-1.6.8-universal.pkg` from [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest), open it, and follow Installer to place the app in Applications. No manual archive extraction is needed. The universal ZIP remains available as an alternative. Release notes are available in [English and Chinese](docs/releases/v1.6.8.md). Maintained by [wm1634208243](https://github.com/wm1634208243).
 
 Public PKG installers are unsigned. The app uses an ad-hoc signature. Neither is **notarized by Apple**, so macOS may show security warnings for the installer or app. After checking the source and download, use the per-item Open Anyway option in System Settings → Privacy & Security if macOS offers it. Keep system-wide security protection enabled. Self-signed local development certificates are never uploaded to GitHub.
 
@@ -53,17 +53,21 @@ For a stable identity on your own Mac, create a self-signed code signing certifi
 CODE_SIGN_IDENTITY="My Certificate Name" ./scripts/build.sh
 ```
 
-With a self-signed certificate the app needs the `com.apple.security.cs.disable-library-validation` entitlement, already set in `AirBattery/AirBattery.entitlements`, to load the embedded Sparkle framework without a Team ID. Remove that entitlement if you sign with an Apple Developer certificate.
-
 Ad-hoc and self-signed signatures do not establish Apple-verified publisher trust. Public downloads can require manual approval. Developer ID signing and notarization require an Apple Developer account and are not configured for this release.
 
 The build script produces both `arm64` and `x86_64` slices and uses the checked-in Swift package versions. To verify signatures and architectures, create a ZIP and PKG installer, and write checksums, run `./scripts/package-release.sh` after building. Files are written to `build/release/`. The PKG is unsigned and is not notarized. When switching signing identities in an existing build directory, clean the Xcode build products before rebuilding.
 
 ## GitHub builds and releases
 
-[Build and Release](https://github.com/wm1634208243/OpenAirBattery/actions/workflows/release.yml) runs the battery-source and presentation checks, builds the universal app, verifies bundled signatures and binary architectures, and uploads both a PKG installer and ZIP, license, source reference and SHA-256 checksums. Build logs and rendered UI fixtures are retained as diagnostic artifacts.
+[Build and Release](https://github.com/wm1634208243/OpenAirBattery/actions/workflows/release.yml) runs the battery-source, presentation, and update checks, builds the universal app, verifies bundled signatures and binary architectures, and uploads both a PKG installer and ZIP, license, source reference and SHA-256 checksums. Build logs and rendered UI fixtures are retained as diagnostic artifacts.
 
-Pushes to `main`, pull requests and manual workflow runs build artifacts without publishing a release. A `v*` tag also publishes a GitHub Release after all checks succeed. To add new packaging assets to an existing release, manually run the workflow with its release tag. The tag must match the app version and have bilingual notes at `docs/releases/<tag>.md`. Builds use an ad-hoc signature without importing private signing keys. Publishing a GitHub Release does not enable Sparkle updates or populate the appcast.
+Pushes to `main`, pull requests and manual workflow runs build artifacts without publishing a release. A `v*` tag also publishes a GitHub Release after all checks succeed. To add new packaging assets to an existing release, manually run the workflow with its release tag. The tag must match the app version and have bilingual notes at `docs/releases/<tag>.md`. Builds use an ad-hoc signature without importing private signing keys.
+
+If you are upgrading from v1.6.7 or earlier, download this release directly from GitHub. The old Sparkle button cannot detect it.
+
+## Update regression checks
+
+Run `python3 scripts/test-release-updates.py` on macOS to verify version comparison and HTTP and network failure handling without contacting GitHub. Add `--live` to also test the real GitHub endpoint.
 
 ## Battery source regression checks
 

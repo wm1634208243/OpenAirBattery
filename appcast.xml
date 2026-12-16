@@ -2,6 +2,6 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
         <title>OpenAirBattery</title>
-        <!-- 发布新版本时在这里追加 item，更新包需用 OpenAirBattery 的 Sparkle 私钥签名 -->
+        <!-- Legacy endpoint for versions before 1.6.8. New versions check GitHub Releases. -->
     </channel>
 </rss>

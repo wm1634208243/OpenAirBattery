@@ -104,21 +104,18 @@ struct GeneralView: View {
                     }
                 }.onAppear { cltInstalled = CommandLineTool.isInstalled() }
             }.padding(.top, -20)
-            SGroupBox(label: "Update") { UpdaterSettingsView(updater: updaterController.updater) }
-            VStack(spacing: 8) {
-                CheckForUpdatesView(updater: updaterController.updater)
-                if let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
-                    Text("OpenAirBattery v\(appVersion)")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                        .onTapGesture {
-                            debugCount += 1
-                            if debugCount > 9 {
-                                debugCount = 0
-                                showDebug.toggle()
-                            }
+            UpdateSettingsView()
+            if let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
+                Text("OpenAirBattery v\(appVersion)")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .onTapGesture {
+                        debugCount += 1
+                        if debugCount > 9 {
+                            debugCount = 0
+                            showDebug.toggle()
                         }
-                }
+                    }
             }
         }
     }

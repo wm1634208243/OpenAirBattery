@@ -77,8 +77,12 @@
 "Searching: " = "正在搜寻: ";
 "Update" = "更新设置";
 "Check for Updates…" = "检查程序更新…";
-"Automatically check for updates" = "自动检查程序更新";
-"Automatically download updates" = "自动下载程序更新";
+"Updates are downloaded manually from GitHub." = "请从 GitHub 手动下载更新。";
+"Checking for updates…" = "正在检查更新…";
+"No newer release is available." = "没有可用的新版本。";
+"Version %@ is available." = "发现新版本 %@。";
+"Open Release Page" = "打开下载页面";
+"Could not check for updates. Try again later." = "无法检查更新，请稍后重试。";
 "Not Set" = "未指定";
 "Click Dock icon again to hide this panel" = "再次点击 Dock 图标收起此面板";
 "Scan your iPhone / iPad / Apple Watch / VisionPro and other iDevices in your local network." = "扫描局域网中所有属于您的 iPhone / iPad / Apple Watch / VisionPro 等设备.";
