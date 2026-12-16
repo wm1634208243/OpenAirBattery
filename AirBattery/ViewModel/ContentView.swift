@@ -206,16 +206,6 @@ struct MultiBatteryView: View {
             if widgetInterval != -1 { WidgetCenter.shared.reloadAllTimelines() }
         }
         .onReceive(dockTimer) {_ in IDeviceBattery.shared.scanDevices() }
-        .onReceive(widgetDataTimer) {_ in
-            SPBluetoothDataModel.shared.refeshData (completion: { result in
-                DispatchQueue.global(qos: .background).async {
-                    MagicBattery.shared.scanDevices()
-                    AirBatteryModel.writeData()
-                }
-            }, error: {
-                AirBatteryModel.writeData()
-            })
-        }
         .onReceive(nearCastTimer) {_ in
             if nearCast && ncGroupID != ""{
                 var allDevices = AirBatteryModel.getAll()

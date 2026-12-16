@@ -53,19 +53,27 @@ func startBluetoothSnapshotTimer() {
     guard bluetoothSnapshotTimer == nil else { return }
     let queue = DispatchQueue(label: "com.wm1634208243.OpenAirBattery.bluetoothSnapshot", qos: .utility)
     let timer = DispatchSource.makeTimerSource(queue: queue)
-    timer.schedule(deadline: .now() + 2, repeating: 15)
-    timer.setEventHandler {
-        // 附件电源读取独立执行，profiler 失败时仍能刷新耳机和鼠标。
-        MagicBattery.shared.getAccessoryPowerSources()
-        AirBatteryModel.writeData()
-        SPBluetoothDataModel.shared.refeshData { _ in
-            MagicBattery.shared.getAirpods()
-            MagicBattery.shared.getOtherBTBattery(readAccessories: false)
-            AirBatteryModel.writeData()
-        }
-    }
+    timer.schedule(deadline: .now() + BluetoothSnapshotPolling.interval(menuIsOpen: false),
+                   repeating: BluetoothSnapshotPolling.interval(menuIsOpen: false), leeway: .seconds(2))
+    timer.setEventHandler { refreshBluetoothSnapshot() }
     timer.resume()
     bluetoothSnapshotTimer = timer
+}
+
+func setBluetoothSnapshotMenuIsOpen(_ isOpen: Bool) {
+    let interval = BluetoothSnapshotPolling.interval(menuIsOpen: isOpen)
+    bluetoothSnapshotTimer?.schedule(deadline: .now() + interval, repeating: interval, leeway: .seconds(2))
+}
+
+func refreshBluetoothSnapshot() {
+    // 附件电源读取独立执行，profiler 失败时仍能刷新耳机和鼠标。
+    MagicBattery.shared.getAccessoryPowerSources()
+    AirBatteryModel.writeData()
+    SPBluetoothDataModel.shared.refeshData { _ in
+        MagicBattery.shared.getAirpods()
+        MagicBattery.shared.getOtherBTBattery(readAccessories: false)
+        AirBatteryModel.writeData()
+    }
 }
 let bleBattery = BLEBattery()
 let btdBattery = BTDBattery()
@@ -105,7 +113,7 @@ struct AirBatteryApp: App {
     }
 }
 
-class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDelegate, UNUserNotificationCenterDelegate {
     //static let shared = AppDelegate()
     @AppStorage("showOn") var showOn = "sbar"
     @AppStorage("machineType") var machineType = "mac"
@@ -464,15 +472,22 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
             // NSPopover hosts SwiftUI separately from Settings; inherit the current system appearance
             // so semantic foreground colors remain readable over the menu material in both modes.
             menuPopover.appearance = NSApp.effectiveAppearance
+            menuPopover.delegate = self
             menuPopover.setValue(true, forKeyPath: "shouldHideAnchor")
             menuPopover.contentViewController = contentView
             menuPopover.behavior = .transient
             var bound = button.bounds
             if getMenuBarHeight() == 24.0 { bound.origin.y -= 6 }
             menuPopover.show(relativeTo: bound, of: button, preferredEdge: .minY)
+            setBluetoothSnapshotMenuIsOpen(true)
+            refreshBluetoothSnapshot()
             //menuPopover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             menuPopover.contentViewController?.view.window?.makeKeyAndOrderFront(nil)
         }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        setBluetoothSnapshotMenuIsOpen(false)
     }
     
     @objc func handleURLEvent(_ event: NSAppleEventDescriptor, replyEvent: NSAppleEventDescriptor) {

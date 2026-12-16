@@ -145,6 +145,15 @@ struct AccessoryPowerSource {
     }
 }
 
+enum BluetoothSnapshotPolling {
+    static let backgroundInterval: TimeInterval = 60
+    static let menuInterval: TimeInterval = 15
+
+    static func interval(menuIsOpen: Bool) -> TimeInterval {
+        menuIsOpen ? menuInterval : backgroundInterval
+    }
+}
+
 struct AccessoryHeadphoneState {
     private var managedNames: Set<String> = []
     private var reportedDevices: [Device] = []

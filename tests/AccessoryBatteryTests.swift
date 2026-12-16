@@ -62,6 +62,10 @@ check(reportedCase.groupIdentifier == "airpods-group", "case group identifier is
 let groupNames = AccessoryPowerSource.headphoneNamesByGroupIdentifier([groupedHeadset, reportedCase])
 check(groupNames[reportedCase.groupIdentifier!] == "wm的AirPods",
       "charging case maps to its headphone name through Group Identifier")
+check(BluetoothSnapshotPolling.interval(menuIsOpen: false) == 60,
+      "background Bluetooth snapshots use a one-minute interval")
+check(BluetoothSnapshotPolling.interval(menuIsOpen: true) == 15,
+      "menu-open Bluetooth snapshots use a responsive 15-second interval")
 
 let left = device("Test AirPods 🄻", type: "ap_pod_left", level: 61)
 let right = device("Test AirPods 🅁", type: "ap_pod_right")
