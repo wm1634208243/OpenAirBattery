@@ -269,7 +269,7 @@ class MagicBattery {
                                     apCase.lastUpdate = now
                                     mainDevice = apCase
                                 } else {
-                                    mainDevice = Device(deviceID: id, deviceType: "ap_case", deviceName: n + " (Case)".local, deviceModel: getHeadphoneModel(productID), batteryLevel: level, isCharging: 0, lastUpdate: now)
+                                    mainDevice = Device(deviceID: id, deviceType: "ap_case", deviceName: n + " (Case)".local, deviceModel: getHeadphoneModel(productID.lowercased()), batteryLevel: level, isCharging: 0, lastUpdate: now)
                                 }
                             }
                         }
@@ -283,7 +283,7 @@ class MagicBattery {
                                     apLeft.lastUpdate = now
                                     subDevices.append(apLeft)
                                 } else {
-                                    subDevices.append(Device(deviceID: id, deviceType: "ap_pod_left", deviceName: n + " 🄻", deviceModel: getHeadphoneModel(productID), batteryLevel: level, isCharging: 0, parentName: n + " (Case)".local, lastUpdate: now))
+                                    subDevices.append(Device(deviceID: id, deviceType: "ap_pod_left", deviceName: n + " 🄻", deviceModel: getHeadphoneModel(productID.lowercased()), batteryLevel: level, isCharging: 0, parentName: n + " (Case)".local, lastUpdate: now))
                                 }
                             }
                             mainDevice?.deviceModel = getHeadphoneModel(productID)
@@ -298,7 +298,7 @@ class MagicBattery {
                                     apRight.lastUpdate = now
                                     subDevices.append(apRight)
                                 } else {
-                                    subDevices.append(Device(deviceID: id, deviceType: "ap_pod_right", deviceName: n + " 🅁", deviceModel: getHeadphoneModel(productID), batteryLevel: level, isCharging: 0, parentName: n + " (Case)".local, lastUpdate: now))
+                                    subDevices.append(Device(deviceID: id, deviceType: "ap_pod_right", deviceName: n + " 🅁", deviceModel: getHeadphoneModel(productID.lowercased()), batteryLevel: level, isCharging: 0, parentName: n + " (Case)".local, lastUpdate: now))
                                 }
                             }
                             mainDevice?.deviceModel = getHeadphoneModel(productID)
@@ -309,7 +309,7 @@ class MagicBattery {
                                 if abs(Int(subDevices[0].batteryLevel) - Int(subDevices[1].batteryLevel)) < 3 {
                                     AirBatteryModel.hideDevice(n + " 🄻")
                                     AirBatteryModel.hideDevice(n + " 🅁")
-                                    AirBatteryModel.updateDevice(Device(deviceID: n + "_All", deviceType: "ap_pod_all", deviceName: n + " 🄻🅁", deviceModel: getHeadphoneModel(productID), batteryLevel: Int(min(subDevices[0].batteryLevel, subDevices[1].batteryLevel)), isCharging: 0, parentName: n + " (Case)".local, lastUpdate: now))
+                                    AirBatteryModel.updateDevice(Device(deviceID: n + "_All", deviceType: "ap_pod_all", deviceName: n + " 🄻🅁", deviceModel: getHeadphoneModel(productID.lowercased()), batteryLevel: Int(min(subDevices[0].batteryLevel, subDevices[1].batteryLevel)), isCharging: 0, parentName: n + " (Case)".local, lastUpdate: now))
                                 }
                             } else {
                                 AirBatteryModel.hideDevice(n + " 🄻🅁")

@@ -524,7 +524,8 @@ func getFiles(withExtension fileExtension: String, in directory: URL) -> [URL] {
 }
 
 func getHeadphoneModel(_ model: String) -> String {
-    switch model {
+    // 广播包里算出的编号是小写，系统蓝牙信息里是大写，统一后再比较
+    switch model.lowercased() {
     case "2002":
         return "Airpods"
     case "200e":
@@ -537,8 +538,8 @@ func getHeadphoneModel(_ model: String) -> String {
         return "Airpods 2"
     case "2013":
         return "Airpods 3"
-    case "201B", "2019":
-        ///201B: ANC
+    case "201b", "2019":
+        ///201b: ANC
         ///2019: no ANC
         return "Airpods 4"
     case "2014", "2024":

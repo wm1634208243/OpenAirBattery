@@ -279,7 +279,8 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
                 if var device = AirBatteryModel.getByName(deviceName), device.deviceModel != model{
                     if vendor == "Apple Inc." {
                         device.deviceType = model.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "\\d", with: "", options: .regularExpression, range: nil)
-                        device.deviceModel = model
+                        // 蓝牙里的型号字符串通常只是 “Headphones”，优先使用按产品编号识别出的 AirPods / Beats 型号
+                        if !(device.deviceModel ?? "").hasPrefix("Airpods") { device.deviceModel = productID(deviceName).map(getHeadphoneModel) ?? model }
                     } else {
                         device.deviceType = getType(deviceName)
                     }
@@ -317,6 +318,22 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         return 255
     }
     
+    // 从系统蓝牙信息里取设备的产品编号（去掉 0x、转成小写），用于识别耳机型号
+    func productID(_ name: String) -> String? {
+        if let json = try? JSONSerialization.jsonObject(with: Data(SPBluetoothDataModel.shared.data.utf8), options: []) as? [String: Any],
+        let SPBluetoothDataTypeRaw = json["SPBluetoothDataType"] as? [Any],
+        let SPBluetoothDataType = SPBluetoothDataTypeRaw[0] as? [String: Any],
+        let device_connected = SPBluetoothDataType["device_connected"] as? [Any] {
+            for device in device_connected{
+                let d = device as! [String: Any]
+                if let n = d.keys.first, n == name, let info = d[n] as? [String: Any], let pid = info["device_productID"] as? String {
+                    return pid.replacingOccurrences(of: "0x", with: "").lowercased()
+                }
+            }
+        }
+        return nil
+    }
+
     func getType(_ name: String) -> String{
         //guard let result = process(path: "/usr/sbin/system_profiler", arguments: ["SPBluetoothDataType", "-json"]) else { return "general_bt" }
         if let json = try? JSONSerialization.jsonObject(with: Data(SPBluetoothDataModel.shared.data.utf8), options: []) as? [String: Any],
