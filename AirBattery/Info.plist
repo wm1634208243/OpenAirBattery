@@ -21,8 +21,6 @@
 	<false/>
 	<key>OSAScriptingDefinition</key>
 	<string>Scriptable</string>
-	<key>CFBundleName</key>
-	<string>OpenAirBattery</string>
 	<key>CFBundleDisplayName</key>
 	<string>OpenAirBattery</string>
 	<key>SUEnableAutomaticChecks</key>

@@ -838,6 +838,7 @@
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "AirBattery uses Bluetooth to collect battery information from peripheral devices.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 lihaoyun6. OpenAirBattery modifications © 2026 wm1634208243. Licensed under the GNU AGPL v3.";
+				INFOPLIST_KEY_CFBundleName = OpenAirBattery;
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "AirBattery will collect battery information through the local network.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -872,6 +873,7 @@
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "AirBattery uses Bluetooth to collect battery information from peripheral devices.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 lihaoyun6. OpenAirBattery modifications © 2026 wm1634208243. Licensed under the GNU AGPL v3.";
+				INFOPLIST_KEY_CFBundleName = OpenAirBattery;
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "AirBattery will collect battery information through the local network.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
