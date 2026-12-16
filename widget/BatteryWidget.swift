@@ -137,87 +137,48 @@ struct batteryWidgetEntryView : View {
     }
 }
 
-struct LargeWidgetView : View {
+struct LargeWidgetView: View {
     var entry: ViewSizeTimelineProvider.Entry
-    let lineWidth = 6.0
-    
+
     var body: some View {
-        if !entry.mainApp{
+        if !entry.mainApp {
             Text("OpenAirBattery is not running\nLaunch the app to make the widget work")
                 .multilineTextAlignment(.center)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(Color.gray)
+                .font(.callout)
+                .foregroundColor(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if entry.data.isEmpty {
+            Text("No Device Found!")
+                .font(.callout)
+                .foregroundColor(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            if entry.data.count == 0 {
-                VStack(alignment:.leading) {
-                    ForEach(0..<8) { index in
-                        VStack{
-                            HStack() {
-                                Image("blank")
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fit)
-                                    .frame(width: 20, height: 20, alignment: .center)
-                                Text("                       ")
-                                    .font(.system(size: 11))
-                                    .frame(height: 31, alignment: .center)
-                                    .padding(.horizontal, 7)
-                                Spacer()
-                                Text("     ")
-                                    .font(.system(size: 11))
-                                Image("blank")
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fit)
-                                    .frame(width: 20, height: 20, alignment: .center)
-                            }
-                            if index != 7 { Divider() }
-                        }
-                    }
-                }
-                .padding(.vertical, 8)
-                .padding(.horizontal, 15)
-            } else {
-                VStack(alignment:.leading) {
-                    ForEach(entry.data.indices, id: \.self) { index in
-                        if index < 8 {
-                            let item = entry.data[index]
-                            VStack{
-                                HStack() {
-                                    deviceIconImage(item)
-                                        .resizable()
-                                        .aspectRatio(contentMode: .fit)
-                                        .frame(width: 24, height: 24, alignment: .center)
-                                        .foregroundColor(.white)
-                                    Text("\(((Date().timeIntervalSince1970 - item.lastUpdate) / 60) > 10 ? "⚠︎ " : "")\(item.deviceName)")
-                                        .font(.system(size: 15, weight: .medium))
-                                        .foregroundColor(.white)
-                                        .frame(height: 31, alignment: .center)
-                                        .padding(.horizontal, 7)
-                                    Spacer()
-                                    if item.batteryLevel <= 10 {
-                                        Text("\(item.batteryLevel)%")
-                                            .font(.system(size: 15, weight: .medium).monospacedDigit())
-                                            .foregroundColor(.white)
-                                    } else {
-                                        Text("\(item.batteryLevel)%") .font(.system(size: 15, weight: .medium).monospacedDigit()).foregroundColor(.white)
-                                    }
-                                    
-                                    /*Image(getBatteryIcon(item))
-                                     .resizable()
-                                     .aspectRatio(contentMode: .fit)
-                                     .frame(width: 20, height: 20, alignment: .center)
-                                     */
-                                    BatteryView(item: item)
-                                        .scaleEffect(0.76)
+            GeometryReader { geometry in
+                let items = Array(entry.data.prefix(8))
+                let rowHeight = DeviceRowStyle.widgetRowHeight(
+                    availableHeight: geometry.size.height, deviceCount: items.count
+                )
+                let slots = DeviceRowStyle.widgetSlotCount(deviceCount: items.count)
+                VStack(spacing: 0) {
+                    ForEach(0..<slots, id: \.self) { index in
+                        Group {
+                            if index < items.count {
+                                let item = items[index]
+                                DeviceRowView(item: item, height: rowHeight) {
+                                    DeviceBatteryStatusView(item: item)
                                 }
-                                if index != 7 { Divider() }
+                            } else {
+                                Color.clear.frame(height: rowHeight)
+                            }
+                        }
+                        .overlay(alignment: .bottom) {
+                            if index < slots - 1 {
+                                DeviceRowSeparator(trailingInset: 0)
                             }
                         }
                     }
-                    Spacer()
                 }
-                .offset(y:4)
-                .padding(.vertical, 8)
-                .padding(.horizontal, 18)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
     }
@@ -467,44 +428,6 @@ struct MediumWidgetView : View {
                 .offset(y:3)
             }
         }
-    }
-}
-
-struct BatteryView: View {
-    var item: Device
-    var body: some View {
-        let width = round(max(1, min(19, Double(item.batteryLevel)/100*19)))
-        ZStack{
-            ZStack(alignment: .leading) {
-                Image("batt_outline_bold")
-                Group{
-                    Rectangle()
-                        .fill(Color.white)
-                        .frame(width: width, height: 8, alignment: .leading)
-                        .clipShape(RoundedRectangle(cornerRadius: 1.5, style: .continuous))
-                }.offset(x:2)
-            }
-            //.frame(width: 25.5, height: 12, alignment: .leading)
-            if item.deviceID == "@MacInternalBattery" {
-                if item.acPowered {
-                    Image("batt_" + ((item.isCharging != 0 || item.isCharged) ? "bolt" : "plug") + "_mask")
-                        .blendMode(.destinationOut)
-                        .offset(x:-1.5)
-                    Image("batt_" + ((item.isCharging != 0 || item.isCharged) ? "bolt" : "plug"))
-                        .offset(x:-1.5)
-                        .foregroundColor(.blackWhite)
-                }
-            }else{
-                if item.isCharging != 0 {
-                    Image("batt_" + ((item.isCharging == 5) ? "plug" : "bolt") + "_mask")
-                        .blendMode(.destinationOut)
-                        .offset(x:-1.5)
-                    Image("batt_" + ((item.isCharging == 5) ? "plug" : "bolt"))
-                        .offset(x:-1.5)
-                        .foregroundColor(.blackWhite)
-                }
-            }
-        }.compositingGroup()
     }
 }
 

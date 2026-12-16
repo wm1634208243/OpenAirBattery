@@ -5,4 +5,14 @@
   Created by apple on 2023/9/7.
   
 */
+"Immediately" = "Immediately";
+"Immediate disconnect removal is available for classic Bluetooth. BLE devices use a 30-second grace period." = "Classic Bluetooth devices disappear on disconnect. BLE devices use a 30-second grace period.";
 
+
+/* Device selection in blocklist settings */
+"Checked devices are allowed. Other devices are hidden." = "Checked devices are allowed. Other devices are hidden.";
+"Check a device to hide it. Uncheck it to show it again." = "Check a device to hide it. Uncheck it to show it again.";
+"Add by Name…" = "Add by Name…";
+"Selected devices" = "Selected devices";
+"No scanned devices yet. You can add a device by name." = "No scanned devices yet. You can add a device by name.";
+"Not recently seen" = "Not recently seen";

@@ -36,6 +36,8 @@
 "after 40min" = "40分钟后";
 "after 60min" = "60分钟后";
 "Remove Offline Device" = "移除离线设备";
+"Immediately" = "立即";
+"Immediate disconnect removal is available for classic Bluetooth. BLE devices use a 30-second grace period." = "经典蓝牙设备断开后立即移除。BLE 设备保留 30 秒缓冲时间。";
 "Never" = "永不";
 "Hidden" = "不显示";
 "OpenAirBattery is not running\nLaunch the app to make the widget work" = "请先启动 OpenAirBattery 主程序以使小组件正常工作";
@@ -155,3 +157,11 @@
 "Uninstall" = "卸载";
 "Install" = "安装";
 "After installation, you can run \"airbattery\" in yor terminal to list all devices." = "安装此工具后, 在命令行中执行\"airbattery\"即可列出所有设备.";
+
+/* Device selection in blocklist settings */
+"Checked devices are allowed. Other devices are hidden." = "勾选的设备允许显示，其他设备将被隐藏。";
+"Check a device to hide it. Uncheck it to show it again." = "勾选设备即可屏蔽，取消勾选即可恢复显示。";
+"Add by Name…" = "手动添加…";
+"Selected devices" = "已选设备";
+"No scanned devices yet. You can add a device by name." = "暂未扫描到设备，也可以手动输入设备名称。";
+"Not recently seen" = "暂无近期数据";

@@ -73,7 +73,7 @@ struct LargeWidgetView2: View {
                                  .aspectRatio(contentMode: .fit)
                                  .frame(width: 20, height: 20, alignment: .center)
                                  */
-                                BatteryView(item: item)
+                                DeviceBatteryView(item: item)
                                     .scaleEffect(0.76)
                             }
                             if index != 10 { Divider().padding(.top, -2) }

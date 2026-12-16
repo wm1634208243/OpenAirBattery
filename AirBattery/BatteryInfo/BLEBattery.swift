@@ -123,7 +123,8 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
 
     func startScan() {
         // 每隔一段时间启动一次扫描
-        let interval = TimeInterval(29 * updateInterval)
+        let scanInterval = MagicBattery.shared.readBTDevice && hasConnectedBLEMouse ? 9 : 29
+        let interval = TimeInterval(scanInterval * updateInterval)
         scanTimer = Timer.scheduledTimer(timeInterval: interval, target: self, selector: #selector(scan), userInfo: nil, repeats: true)
         print("ℹ️ Start scanning BLE devices...")
         // 立即启动一次扫描
@@ -139,6 +140,19 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         }
     }
 
+    private var hasConnectedBLEMouse: Bool {
+        guard let json = try? JSONSerialization.jsonObject(with: Data(SPBluetoothDataModel.shared.data.utf8)) as? [String: Any],
+              let sections = json["SPBluetoothDataType"] as? [[String: Any]],
+              let connected = sections.first?["device_connected"] as? [[String: Any]] else { return false }
+        return connected.contains { device in
+            guard let name = device.keys.first,
+                  let info = device[name] as? [String: Any],
+                  (info["device_minorType"] as? String)?.localizedCaseInsensitiveContains("Mouse") == true,
+                  let services = info["device_services"] as? String else { return false }
+            return services.localizedCaseInsensitiveContains("HID BLE")
+        }
+    }
+
     func stopScan() {
         centralManager.stopScan()
     }
@@ -149,14 +163,15 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     }
     
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String : Any], rssi RSSI: NSNumber) {
-        var get = false
+        let deviceName = peripheral.name
+        var get = deviceName.map(MagicBattery.shared.isConnectedBLEMouse) == true
         let now = Double(Date().timeIntervalSince1970)
-        if let deviceName = peripheral.name{
+        if let deviceName = deviceName {
             if AirBatteryModel.checkIfBlocked(name: deviceName) { return }
             if let data = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data, data.count > 0 {
                 if data[0] != 76 {
                     //获取非Apple的普通BLE设备数据
-                    if readBLEDevice && !noBatteryPeripherals.contains(peripheral.identifier) {
+                    if (readBLEDevice || MagicBattery.shared.isConnectedBLEMouse(deviceName)) && !noBatteryPeripherals.contains(peripheral.identifier) {
                         if let device = AirBatteryModel.getByName(deviceName) {
                             if now - device.lastUpdate > Double(60 * updateInterval) { get = true } } else { get = true }
                     }

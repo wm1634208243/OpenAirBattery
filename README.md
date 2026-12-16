@@ -2,9 +2,11 @@
 
 **English** | [简体中文](README_zh.md)
 
-Battery levels of all your devices on the Mac menu bar, Dock and widgets: your Mac, iPhone, iPad, Apple Watch, AirPods, Magic accessories and third-party Bluetooth keyboards and mice.
+Battery levels of all your devices on the Mac menu bar, Dock and widgets, including your Mac, iPhone, iPad, Apple Watch, AirPods, Magic accessories and third-party Bluetooth keyboards and mice.
 
-![Preview](img/preview.png)
+![Rendered large-widget preview](img/openairbattery-widget.png)
+
+Preview rendered from test fixtures. The live widget background follows its macOS host.
 
 OpenAirBattery is a community-maintained fork of [AirBattery](https://github.com/lihaoyun6/AirBattery) by lihaoyun6. It is **not** affiliated with or endorsed by the original author. All credit for the original work goes to the author of AirBattery.
 
@@ -14,15 +16,28 @@ OpenAirBattery is a community-maintained fork of [AirBattery](https://github.com
 - Fixed a concurrency bug in the device list that could cause duplicate rows and crashes after wake ([#111](https://github.com/lihaoyun6/AirBattery/issues/111), [#124](https://github.com/lihaoyun6/AirBattery/issues/124), [#128](https://github.com/lihaoyun6/AirBattery/issues/128)).
 - Fixed "Discover more BLE devices" reconnecting to peripherals without a battery service on every scan cycle, which kept the Mac from sleeping ([#132](https://github.com/lihaoyun6/AirBattery/issues/132)).
 - Battery levels are clamped to 0–100 ([#76](https://github.com/lihaoyun6/AirBattery/issues/76)).
-- New bundle identifiers (`com.wm1634208243.OpenAirBattery*`) and URL scheme (`openairbattery://`), so it can be installed next to AirBattery.
-- Own Sparkle update feed and signing key. Automatic update checks are off until a release is published.
+- Headphones reported by `pmset -g accps -xml` use its current parts and battery levels. Cached Bluetooth records cannot restore a missing earbud. On read failure, the last report is kept for up to 30 seconds. Headphones without an accessory report retain the Bluetooth fallback.
+- Device names differing only in leading or trailing whitespace share one record while existing names used by alerts and pinned devices are preserved.
+- Menu popovers and the large widget share regular system typography (11 pt names and 10 pt percentages), calibrated system symbols, percentage columns, and a single battery glyph. The large widget uses six row slots with separators that extend to its edge, adapting to eight slots when needed. Colors follow the host appearance. Full pixel parity with Apple’s widget has not been achieved or verified in the live widget host. The list can include additional devices such as an iPhone, so it may differ from Apple's Batteries widget.
+- Blocklist settings show scanned devices with icons and battery levels. Check to block, or check to allow in allowlist mode. Saved names remain available without recent scan data, and manual name entry is supported. The chooser reuses existing scans.
+- Separate bundle identifiers (`com.wm1634208243.OpenAirBattery*`) allow installation alongside AirBattery. The inherited `airbattery://` URL scheme is still registered, so URL handling can overlap when both apps are installed.
+- Own Sparkle update feed and signing key. Automatic updates remain disabled and the appcast is empty. Download updates manually from GitHub Releases.
 
-These fixes have also been submitted upstream as [lihaoyun6/AirBattery#226](https://github.com/lihaoyun6/AirBattery/pull/226).
+The original performance and concurrency fixes were submitted upstream as [lihaoyun6/AirBattery#226](https://github.com/lihaoyun6/AirBattery/pull/226).
+
+## Download and install
+
+Download the universal ZIP from [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest), extract it, and move `OpenAirBattery.app` to Applications. Release notes are available in [English and Chinese](docs/releases/v1.6.4.md). Maintained by [wm1634208243](https://github.com/wm1634208243).
+
+Public builds use an ad-hoc signature and are **not notarized by Apple**. Gatekeeper may block the first launch. After checking the source and download, use the per-app approval in System Settings → Privacy & Security if offered by macOS. Keep system-wide security protection enabled. Self-signed local development certificates are never uploaded to GitHub.
+
+To verify a download, put the release assets in the same directory and run `shasum -a 256 -c SHA256SUMS.txt`. `SOURCE.txt` identifies the source commit. The corresponding source is also available from each release's GitHub source archives.
 
 ## Requirements
 
-- macOS 12 or later (upstream supports macOS 11; the project file is unchanged, but current Xcode versions cannot build for 11).
-- Xcode with the macOS SDK, to build from source. There is no prebuilt release yet.
+- macOS 12 or later (upstream supports macOS 11, but this build script targets macOS 12).
+- Universal releases contain Apple Silicon and Intel binaries. Local runtime validation covers Apple Silicon on macOS 26. Intel and macOS 12 runtime compatibility have not been verified.
+- Xcode with the macOS SDK to build from source.
 
 ## Building
 
@@ -30,17 +45,43 @@ These fixes have also been submitted upstream as [lihaoyun6/AirBattery#226](http
 ./scripts/build.sh
 ```
 
-This produces an ad-hoc signed app under `build/DerivedData/Build/Products/Release/`. An ad-hoc signature is fine for a quick test, but macOS treats every rebuild as a different app, so permissions have to be granted again.
+This produces an ad-hoc signed app under `build/DerivedData/Build/Products/Release/`. Rebuilds with an ad-hoc signature can require permissions to be granted again.
 
-For a stable identity on your own Mac, create a self-signed code signing certificate (Keychain Access → Certificate Assistant → Create a Certificate → type "Code Signing", then trust it for code signing) and pass its name:
+For a stable identity on your own Mac, create a self-signed code signing certificate (Keychain Access → Certificate Assistant → Create a Certificate → type "Code Signing", then trust it for code signing) and pass its name using the following command.
 
 ```bash
 CODE_SIGN_IDENTITY="My Certificate Name" ./scripts/build.sh
 ```
 
-With a self-signed certificate the app needs the `com.apple.security.cs.disable-library-validation` entitlement, which is already set in `AirBattery/AirBattery.entitlements`: the certificate has no Team ID, and macOS would otherwise refuse to load the embedded Sparkle framework. Remove that entitlement if you sign with an Apple Developer certificate.
+With a self-signed certificate the app needs the `com.apple.security.cs.disable-library-validation` entitlement, already set in `AirBattery/AirBattery.entitlements`, to load the embedded Sparkle framework without a Team ID. Remove that entitlement if you sign with an Apple Developer certificate.
 
-Apps signed with a self-signed certificate or ad-hoc are only trusted on the Mac that built them. Distributing to other people requires a paid Apple Developer account (Developer ID + notarization).
+Ad-hoc and self-signed signatures do not establish Apple-verified publisher trust. Public downloads can require manual approval. Developer ID signing and notarization require an Apple Developer account and are not configured for this release.
+
+The build script produces both `arm64` and `x86_64` slices and uses the checked-in Swift package versions. To verify signatures and architectures, create a ZIP and write checksums, run `./scripts/package-release.sh` after building. Files are written to `build/release/`. When switching signing identities in an existing build directory, clean the Xcode build products before rebuilding.
+
+## GitHub builds and releases
+
+[Build and Release](https://github.com/wm1634208243/OpenAirBattery/actions/workflows/release.yml) runs the battery-source and presentation checks, builds the universal app, verifies bundled signatures and binary architectures, and uploads the ZIP, license, source reference and SHA-256 checksums. Build logs and rendered UI fixtures are retained as diagnostic artifacts.
+
+Pushes to `main`, pull requests and manual workflow runs build artifacts without publishing a release. A `v*` tag also publishes a GitHub Release after all checks succeed. The tag must match the app version and have bilingual notes at `docs/releases/<tag>.md`. Builds use an ad-hoc signature without importing private signing keys. Publishing a GitHub Release does not enable Sparkle updates or populate the appcast.
+
+## Battery source regression checks
+
+Run `python3 scripts/test-battery-sources.py` to check accessory parsing, single-earbud reports, stale-data handling, fallback behavior, and blocklist/allowlist selection without launching the app.
+
+## Presentation checks
+
+Run `python3 scripts/test-device-presentation.py` on macOS to check the shared row and battery geometry and render 2× light/dark fixtures, including long names, eight devices, and charging states. Images are written to `build/ui-refinement/snapshots/`. These fixtures do not reproduce the live widget host’s wallpaper or materials.
+
+To compare the four-device reference fixture with a supplied 688×688 screenshot, run the following command. Pillow is required. The screenshot stays local and is not bundled with the app.
+
+```bash
+python3 scripts/compare-widget-reference.py \
+  --reference /absolute/path/to/system-widget.png \
+  --render build/ui-refinement/snapshots/large-widget-reference-dark@2x.png
+```
+
+The output in `build/pixel-alignment/comparison/` includes a side-by-side image, a foreground overlay, a difference mask, and per-element bounds and intersection-over-union measurements. Comparison regions cover the four names, two percentages, four device icons, the earbud badge, and two battery fills. These thresholded foreground measurements exclude wallpaper, host tint, battery outlines, separators, and glass materials. They do not establish full-color pixel parity.
 
 ## License
 

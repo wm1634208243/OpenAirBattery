@@ -7,32 +7,6 @@
 
 import SwiftUI
 
-struct BatteryView: View {
-    var item: Device
-
-    // 与系统电池面板一致：外框用 battery.0，电量用 battery.100 按比例遮罩，充电时改用 battery.100.bolt
-    var body: some View {
-        ZStack(alignment: .leading) {
-            Image(systemName: "battery.0")
-                .resizable().scaledToFit().frame(height: 11).foregroundColor(.white)
-            Image(systemName: item.isCharging != 0 ? "battery.100.bolt" : "battery.100")
-                .resizable().scaledToFit().frame(height: 11)
-                .foregroundColor(.white)
-                .mask(
-                    GeometryReader { geo in
-                        // 电量从外框内侧开始，到电池主体右端为止，不含右侧的极头
-                        let inset = geo.size.width * 0.05
-                        let span = geo.size.width * 0.88 * Double(min(max(item.batteryLevel, 0), 100)) / 100
-                        HStack(spacing: 0) {
-                            Color.black.frame(width: item.batteryLevel > 0 ? inset + span : 0)
-                            Spacer(minLength: 0)
-                        }
-                    }
-                )
-        }
-    }
-}
-
 struct mainBatteryView: View {
     @State var item: iBattery = InternalBattery.status
     @Environment(\.colorScheme) var colorScheme

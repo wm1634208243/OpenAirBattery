@@ -33,6 +33,26 @@ struct Device: Hashable, Codable {
     var parentName: String = ""
     var lastUpdate: Double
     var realUpdate: Double = 0.0
+
+    var normalizedName: String {
+        deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    // 只用于关联同一副耳机的部件，不改动用于提醒和隐藏设置的设备名称。
+    var headphoneGroupName: String? {
+        let suffix: String
+        switch deviceType {
+        case "ap_pod_left": suffix = " 🄻"
+        case "ap_pod_right": suffix = " 🅁"
+        case "ap_pod_all": suffix = " 🄻🅁"
+        case "ap_case": suffix = " (Case)".local
+        case "Headphones", "Headset": suffix = ""
+        default: return nil
+        }
+        let name = suffix.isEmpty || !deviceName.hasSuffix(suffix)
+            ? deviceName : String(deviceName.dropLast(suffix.count))
+        return name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
     
     public func hash(into hasher: inout Hasher) {
         hasher.combine(hasBattery)
@@ -53,17 +73,141 @@ struct Device: Hashable, Codable {
     }
 }
 
+struct AccessoryPowerSource {
+    let name: String
+    let identifier: String
+    let category: String
+    let level: Int
+    let part: String?
+    let productID: Int?
+    let isPresent: Bool
+    let isCharging: Bool
+    let isCharged: Bool
+
+    // pmset 输出多个独立 plist。任一文档损坏时保留上次快照，不能把读取失败当成全部离线。
+    static func parse(_ output: String) -> [AccessoryPowerSource]? {
+        let fragments = output.components(separatedBy: "</plist>")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !fragments.isEmpty else { return nil }
+        var sources: [AccessoryPowerSource] = []
+        for fragment in fragments {
+            guard let data = (fragment + "</plist>").data(using: .utf8),
+                  let value = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+                  let source = value as? [String: Any] else { return nil }
+            guard source["Type"] as? String == "Accessory Source",
+                  let rawName = source["Name"] as? String,
+                  let category = source["Accessory Category"] as? String,
+                  let level = (source["Current Capacity"] as? NSNumber)?.intValue,
+                  (0...100).contains(level) else { continue }
+            let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { continue }
+            sources.append(AccessoryPowerSource(
+                name: name,
+                identifier: source["Accessory Identifier"] as? String ?? name,
+                category: category,
+                level: level,
+                part: source["Part Identifier"] as? String,
+                productID: (source["Product ID"] as? NSNumber)?.intValue,
+                isPresent: source["Is Present"] as? Bool ?? true,
+                isCharging: source["Is Charging"] as? Bool ?? false,
+                isCharged: source["Is Charged"] as? Bool ?? false))
+        }
+        return sources
+    }
+}
+
+struct AccessoryHeadphoneState {
+    private var managedNames: Set<String> = []
+    private var reportedDevices: [Device] = []
+    private var observedAt: Double = 0
+
+    mutating func update(_ groups: [String: [Device]], at time: Double) {
+        guard time >= observedAt else { return }
+        managedNames.formUnion(groups.keys)
+        reportedDevices = groups.keys.sorted().flatMap { groups[$0] ?? [] }
+        observedAt = time
+    }
+
+    func applying(to devices: [Device], at time: Double) -> [Device] {
+        // 系统附件电源已经识别过的耳机，不再由 profiler 缓存或 BLE 广播重新加回旧部件。
+        let fallback = devices.filter {
+            guard let group = $0.headphoneGroupName else { return true }
+            return !managedNames.contains(group)
+        }
+        // 读取失败后最多保留 30 秒，不重新退回仍含旧右耳电量的 profiler 数据。
+        let fresh = time >= observedAt && time - observedAt < 30
+        return fallback + (fresh ? reportedDevices : [])
+    }
+}
+
+
+struct DeviceListEntry: Identifiable {
+    let name: String
+    let device: Device?
+    let isRecentlySeen: Bool
+
+    var id: String { DeviceListSelection.normalized(name) }
+}
+
+// 名单沿用设备名称保存，首尾空格不再导致重复选择或漏屏蔽。
+enum DeviceListSelection {
+    static func normalized(_ name: String) -> String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func contains(_ name: String, in names: [String]) -> Bool {
+        let key = normalized(name)
+        return names.contains { normalized($0) == key }
+    }
+
+    static func setting(_ selected: Bool, name: String, in names: [String]) -> [String] {
+        guard !normalized(name).isEmpty else { return names }
+        if !selected { return names.filter { normalized($0) != normalized(name) } }
+        return contains(name, in: names) ? names : names + [name]
+    }
+
+    static func isBlocked(_ name: String, names: [String], allowlist: Bool) -> Bool {
+        let selected = contains(name, in: names)
+        return allowlist ? !selected : selected
+    }
+
+    static func entries(devices: [Device], remembered: [Device], names: [String]) -> [DeviceListEntry] {
+        var metadata: [String: Device] = [:]
+        for device in remembered + devices where !device.normalizedName.isEmpty {
+            if let previous = metadata[device.normalizedName], previous.lastUpdate > device.lastUpdate { continue }
+            metadata[device.normalizedName] = device
+        }
+        let recentNames = Set(devices.map(\.normalizedName))
+        var displayNames = metadata.mapValues(\.deviceName)
+        for name in names where !normalized(name).isEmpty {
+            // 保留旧名单中的精确名称，不破坏已有提醒或置顶设置。
+            displayNames[normalized(name)] = name
+        }
+        return displayNames.map { key, name in
+            DeviceListEntry(name: name, device: metadata[key], isRecentlySeen: recentNames.contains(key))
+        }.sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
+    }
+}
+
 class AirBatteryModel {
     private static let lock = NSLock()
     private static var devices: [Device] = []
+    private static var accessoryHeadphones = AccessoryHeadphoneState()
     // 多个蓝牙扫描器会在不同线程同时写入设备列表，读写都必须经过 lock，这里只返回快照
     static var Devices: [Device] {
         lock.lock()
         defer { lock.unlock() }
-        return devices
+        return accessoryHeadphones.applying(to: devices, at: Date().timeIntervalSince1970)
     }
     static let machineType = ud.string(forKey: "machineType") ?? "Mac"
     static let key = "com.wm1634208243.OpenAirBattery.widget"
+
+    static func updateAccessoryHeadphones(_ groups: [String: [Device]], at time: Double) {
+        lock.lock()
+        defer { lock.unlock() }
+        accessoryHeadphones.update(groups, at: time)
+    }
     
     static func updateDevice(_ device: Device) {
         //let blockedItems = (ud.object(forKey: "blockedDevices") as? [String]) ?? [String]()
@@ -73,7 +217,9 @@ class AirBatteryModel {
         if device.hasBattery { device.batteryLevel = min(100, max(0, device.batteryLevel)) }
         lock.lock()
         defer { lock.unlock() }
-        if let index = devices.firstIndex(where: { $0.deviceName == device.deviceName }) {
+        if let index = devices.firstIndex(where: { $0.normalizedName == device.normalizedName }) {
+            // 不同数据源可能在名称末尾加空格，保留已有名称以兼容提醒、置顶和隐藏设置。
+            device.deviceName = devices[index].deviceName
             devices[index] = device
         } else {
             devices.append(device)
@@ -99,6 +245,14 @@ class AirBatteryModel {
             }
         }
     }
+
+    static func removeDevice(deviceID: String, deviceName: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        devices.removeAll {
+            $0.deviceID.caseInsensitiveCompare(deviceID) == .orderedSame && $0.deviceName == deviceName
+        }
+    }
     
     static func getBlackList() -> [Device] {
         let blackList = (ud.object(forKey: "blackList") ?? []) as! [String]
@@ -106,13 +260,17 @@ class AirBatteryModel {
         return devices.filter({ blackList.contains($0.deviceName) })
     }
     
-    static func getAll(reverse: Bool = false, noFilter: Bool = false) -> [Device] {
+    static func getAll(reverse: Bool = false, noFilter: Bool = false, includeBlocked: Bool = false) -> [Device] {
         let thisMac = ud.string(forKey: "deviceName")
         let disappearTime = (ud.object(forKey: "disappearTime") ?? 20) as! Int
         let blackList = (ud.object(forKey: "blackList") ?? []) as! [String]
         let now = Double(Date().timeIntervalSince1970)
         let snapshot = Devices
-        var list = (reverse ? Array(snapshot.reversed()) : snapshot).filter { (now - $0.lastUpdate < Double(disappearTime * 60)) }
+        var list = (reverse ? Array(snapshot.reversed()) : snapshot).filter {
+            if disappearTime == 0 { return now - $0.lastUpdate < 30 }
+            if disappearTime == Int(UInt32.max) { return true }
+            return now - $0.lastUpdate < Double(disappearTime * 60)
+        }
         if !noFilter { list = list.filter { !blackList.contains($0.deviceName) && !$0.isHidden } }
         var newList: [Device] = list.filter({ $0.parentName == thisMac })
         for d in list {
@@ -124,11 +282,13 @@ class AirBatteryModel {
             }
         }
         for dd in list.filter({ !newList.contains($0) }) { newList.append(dd) }
-        return newList.filter({ !checkIfBlocked(name: $0.deviceName) })
+        // 设置页需要屏蔽前的扫描结果，其他调用仍沿用原有过滤行为。
+        return includeBlocked ? newList : newList.filter({ !checkIfBlocked(name: $0.deviceName) })
     }
     
     static func getByName(_ name: String) -> Device? {
-        for d in getAll(noFilter: true) { if d.deviceName == name { return d } }
+        let normalizedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        for d in getAll(noFilter: true) { if d.normalizedName == normalizedName { return d } }
         return nil
     }
     
@@ -194,7 +354,12 @@ class AirBatteryModel {
         let now = Double(Date().timeIntervalSince1970)
         var localDevices = getAll().map({ $0.deviceName })
         if fromWidget { localDevices = readData().map({ $0.deviceName }) }
-        var list = devices.filter{(now - $0.lastUpdate < Double(disappearTime * 60))}.filter({!localDevices.contains($0.deviceName)})
+        var list = devices.filter {
+            if disappearTime == 0 { return now - $0.lastUpdate < 30 }
+            if disappearTime == Int(UInt32.max) { return true }
+            return now - $0.lastUpdate < Double(disappearTime * 60)
+        }
+            .filter({!localDevices.contains($0.deviceName)})
         if let first = devices.first { if !list.contains(first) && list.count != 0 { list.insert(first, at: 0) }}
         if let first = list.first { if list.count == 1 && !first.hasBattery { return [] }}
         return list
@@ -203,9 +368,6 @@ class AirBatteryModel {
     static func checkIfBlocked(name: String) -> Bool {
         let whitelistMode = ud.bool(forKey: "whitelistMode")
         let blockedItems = (ud.object(forKey: "blockedDevices") as? [String]) ?? [String]()
-        if (blockedItems.contains(name) && !whitelistMode) || (!blockedItems.contains(name) && whitelistMode) {
-            return true
-        }
-        return false
+        return DeviceListSelection.isBlocked(name, names: blockedItems, allowlist: whitelistMode)
     }
 }

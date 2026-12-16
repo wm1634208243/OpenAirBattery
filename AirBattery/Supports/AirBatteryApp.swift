@@ -22,6 +22,8 @@ let ncFolder = fd.urls(for: .libraryDirectory, in: .userDomainMask).first!.appen
 let systemUUID = getMacDeviceUUID()
 var dockWindow = AutoHideWindow()
 var menuPopover = NSPopover()
+let compactPopoverWidth: CGFloat = 328
+var bluetoothSnapshotTimer: DispatchSourceTimer?
 
 // 固定在菜单栏上的设备图标
 func deviceStatusBarIcon(_ device: Device) -> NSImage {
@@ -45,6 +47,25 @@ func startLiveBatteryTimer() {
     timer.setEventHandler { MagicBattery.shared.readLiveBatteries() }
     timer.resume()
     liveBatteryTimer = timer
+}
+
+func startBluetoothSnapshotTimer() {
+    guard bluetoothSnapshotTimer == nil else { return }
+    let queue = DispatchQueue(label: "com.wm1634208243.OpenAirBattery.bluetoothSnapshot", qos: .utility)
+    let timer = DispatchSource.makeTimerSource(queue: queue)
+    timer.schedule(deadline: .now() + 2, repeating: 15)
+    timer.setEventHandler {
+        // 附件电源读取独立执行，profiler 失败时仍能刷新耳机和鼠标。
+        MagicBattery.shared.getAccessoryPowerSources()
+        AirBatteryModel.writeData()
+        SPBluetoothDataModel.shared.refeshData { _ in
+            MagicBattery.shared.getAirpods()
+            MagicBattery.shared.getOtherBTBattery(readAccessories: false)
+            AirBatteryModel.writeData()
+        }
+    }
+    timer.resume()
+    bluetoothSnapshotTimer = timer
 }
 let bleBattery = BLEBattery()
 let btdBattery = BTDBattery()
@@ -111,6 +132,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
     var menu: NSMenu = NSMenu()
     var startTime = Date()
     let nc = NSWorkspace.shared.notificationCenter
+    var disconnectNotifications: [String: IOBluetoothUserNotification] = [:]
     
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         
@@ -146,7 +168,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
                     ncDeviceCount += count
                 }
             }
-            let menuHeight = CGFloat((max(max(allDevices.count,1)+ncDeviceCount,1)+hiddenRow)*37+30+ncCount)
+            let menuHeight = CGFloat((max(max(allDevices.count,1)+ncDeviceCount,1)+hiddenRow)*44+30+ncCount)
             let mouse = NSEvent.mouseLocation
             var menuX = mouse.x
             var menuY = mouse.y
@@ -158,28 +180,28 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
                 case "bottom":
                     // Dock 位于屏幕底部
                     //menuX = menuX + 186 > visibleFrame.maxX ? visibleFrame.maxX - 362 : menuX - 176
-                    if menuX + 186 > visibleFrame.maxX {
-                        menuX = visibleFrame.maxX - 362
-                    } else if menuX - 166 < visibleFrame.minX {
+                    if menuX + 170 > visibleFrame.maxX {
+                        menuX = visibleFrame.maxX - 330
+                    } else if menuX - 150 < visibleFrame.minX {
                         menuX = visibleFrame.minX + 10
                     } else {
-                        menuX = menuX - 176
+                        menuX = menuX - 160
                     }
                     menuY = max(menuY, visibleFrame.origin.y) + 20
                 case "right":
                     // Dock 位于屏幕右侧
-                    menuX = menuX + 360 > visibleFrame.maxX ? visibleFrame.maxX - 380 : menuX + 10
+                    menuX = menuX + compactPopoverWidth > visibleFrame.maxX ? visibleFrame.maxX - compactPopoverWidth - 20 : menuX + 10
                     menuY = max(menuY - menuHeight/2, visibleFrame.origin.y)
                 case "left":
                     // Dock 位于屏幕左侧
-                    menuX = menuX + 360 > visibleFrame.maxX ? visibleFrame.maxX - 380 : menuX
+                    menuX = menuX + compactPopoverWidth > visibleFrame.maxX ? visibleFrame.maxX - compactPopoverWidth - 20 : menuX
                     menuX = menuX < visibleFrame.origin.x ? visibleFrame.origin.x + 20 : menuX + 10
                     menuY = max(menuY - menuHeight/2, visibleFrame.origin.y)
                 default:
                     print("⚠️ Failed to get Dock orientation!")
                 }
             }
-            contentView.frame = NSRect(x: menuX, y: menuY, width: 360, height: menuHeight)
+            contentView.frame = NSRect(x: menuX, y: menuY, width: compactPopoverWidth, height: menuHeight)
             dockWindow = AutoHideWindow(contentRect: contentView.frame, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
             dockWindow.title = "OpenAirBattery Dock Window"
             dockWindow.level = .popUpMenu
@@ -248,6 +270,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         startTime = Date()
         nc.addObserver(self, selector: #selector(onDisplayWake), name: NSWorkspace.screensDidWakeNotification, object: nil)
         IOBluetoothDevice.register(forConnectNotifications: self, selector: #selector(deviceIsConnected(notification:fromDevice:)))
+        if let devices = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] {
+            for device in devices where device.isConnected() { registerDisconnectNotification(for: device) }
+        }
         NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(handleURLEvent(_:replyEvent:)), forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
         //if let window = NSApplication.shared.windows.first { window.close() }
         launchAtLogin = NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "com.wm1634208243.OpenAirBatteryHelper" }
@@ -266,6 +291,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         MagicBattery.shared.startScan()
         IDeviceBattery.shared.startScan()
         startLiveBatteryTimer()
+        startBluetoothSnapshotTimer()
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             AirBatteryModel.writeData()
@@ -349,6 +375,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
     }
     
     @objc func deviceIsConnected(notification: IOBluetoothUserNotification, fromDevice device: IOBluetoothDevice) {
+        registerDisconnectNotification(for: device)
         if readBTHID {
             let now = Date()
             if now.timeIntervalSince(startTime) >= 10 {
@@ -380,7 +407,29 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
             }
         }
     }
-    
+
+    private func registerDisconnectNotification(for device: IOBluetoothDevice) {
+        guard let address = device.addressString else { return }
+        let key = address.replacingOccurrences(of: "-", with: ":").uppercased()
+        guard disconnectNotifications[key] == nil else { return }
+        if let registration = device.register(forDisconnectNotification: self, selector: #selector(deviceIsDisconnected(notification:fromDevice:))) {
+            disconnectNotifications[key] = registration
+        }
+    }
+
+    @objc func deviceIsDisconnected(notification: IOBluetoothUserNotification, fromDevice device: IOBluetoothDevice) {
+        guard let address = device.addressString else { return }
+        let normalizedAddress = address.replacingOccurrences(of: "-", with: ":").uppercased()
+        if let registration = disconnectNotifications.removeValue(forKey: normalizedAddress) {
+            registration.unregister()
+        }
+        guard disappearTime == 0 else { return }
+        AirBatteryModel.removeDevice(deviceID: normalizedAddress, deviceName: device.name ?? "")
+        AirBatteryModel.removeDevice(deviceID: address, deviceName: device.name ?? "")
+        AirBatteryModel.writeData()
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
     /*func menuWillOpen(_ menu: NSMenu) {
         dockWindow.orderOut(nil)
         var allDevices = AirBatteryModel.getAll()
@@ -399,7 +448,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
                 ncDeviceCount += count
             }
         }
-        contentView.frame = NSRect(x: 0, y: 0, width: 360, height: (max(max(allDevices.count,1)+ncDeviceCount,1)+hiddenRow)*37+20+ncCount)
+        contentView.frame = NSRect(x: 0, y: 0, width: compactPopoverWidth, height: (max(max(allDevices.count,1)+ncDeviceCount,1)+hiddenRow)*37+20+ncCount)
         let menuItem = NSMenuItem()
         menuItem.view = contentView
         statusMenu.removeAllItems()

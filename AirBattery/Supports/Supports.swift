@@ -580,8 +580,8 @@ func getHeadphoneModel(_ model: String) -> String {
 
 // 应用自带的图标图片与系统符号名称不一致时的对应关系；系统没有的型号退到最接近的符号
 let deviceSymbolNames: [String: String] = [
-    "macbook": "laptopcomputer", "macbook.gen1": "laptopcomputer", "macmini.fill": "macmini", "macstudio.fill": "macstudio",
-    "keyboard.fill": "keyboard", "computermouse.fill": "computermouse", "magicmouse.fill": "magicmouse",
+    "macbook.gen1": "laptopcomputer", "macmini.fill": "macmini", "macstudio.fill": "macstudio",
+    "keyboard.fill": "keyboard.fill", "computermouse.fill": "computermouse.fill", "magicmouse.fill": "magicmouse.fill",
     "trackpad.fill": "trackpad", "gamecontroller.fill": "gamecontroller", "hifispeaker.fill": "hifispeaker",
     "airpodpro.left": "airpods.pro.gen3.left", "airpodpro.right": "airpods.pro.gen3.right",
     "airpod3.left": "airpod.gen3.left", "airpod3.right": "airpod.gen3.right",

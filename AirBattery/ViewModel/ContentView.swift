@@ -312,7 +312,7 @@ struct popover: View {
         guard !fromDock else { return }
         DispatchQueue.main.async {
             guard let view = menuPopover.contentViewController?.view else { return }
-            menuPopover.contentSize = NSSize(width: 360, height: view.fittingSize.height)
+            menuPopover.contentSize = NSSize(width: compactPopoverWidth, height: view.fittingSize.height)
         }
     }
 
@@ -331,13 +331,13 @@ struct popover: View {
                             }
                         }
                 }
-                HStack(spacing: 4){
+                HStack(spacing: 6){
                     if !fromDock {
                         Button(action: {
                             NSApp.terminate(self)
                         }, label: {
                             Image(systemName: "xmark.circle")
-                                .font(.system(size: 14, weight: .light))
+                                .font(.system(size: 12, weight: .regular))
                                 .frame(width: 14, height: 14, alignment: .center)
                                 .foregroundColor(overQuitButton ? .red : .secondary)
                                 .opacity(overQuitButton ? 1 : 0.7)
@@ -351,7 +351,7 @@ struct popover: View {
                             dockWindow.orderOut(nil)
                         }, label: {
                             Image(systemName: "minus.circle")
-                                .font(.system(size: 14, weight: .light))
+                                .font(.system(size: 12, weight: .regular))
                                 .frame(width: 14, height: 14, alignment: .center)
                                 .foregroundColor(overQuitButton ? .myYellow : .secondary)
                                 .opacity(overQuitButton ? 1 : 0.7)
@@ -371,7 +371,7 @@ struct popover: View {
                         }
                     }, label: {
                         Image(systemName: "info.circle")
-                            .font(.system(size: 14, weight: .light))
+                            .font(.system(size: 12, weight: .regular))
                             .frame(width: 14, height: 14, alignment: .center)
                             .foregroundColor(overInfoButton ? .accentColor : .secondary)
                             .opacity(overInfoButton ? 1 : 0.7)
@@ -386,7 +386,7 @@ struct popover: View {
                         openSettingPanel()
                     }, label: {
                         Image(systemName: "gearshape")
-                            .font(.system(size: 13.6, weight: .light))
+                            .font(.system(size: 12, weight: .regular))
                             .frame(width: 14, height: 14, alignment: .center)
                             .foregroundColor(overSettButton ? .accentColor : .secondary)
                             .opacity(overSettButton ? 1 : 0.7)
@@ -411,7 +411,7 @@ struct popover: View {
                             }
                         }, label: {
                             Image(systemName: "antenna.radiowaves.left.and.right.circle")
-                                .font(.system(size: 14, weight: .light))
+                                .font(.system(size: 12, weight: .regular))
                                 .frame(width: 14, height: 14, alignment: .center)
                                 .foregroundColor(overReloButton ? .accentColor : .secondary)
                                 .opacity(overReloButton ? 1 : 0.7)
@@ -423,8 +423,8 @@ struct popover: View {
                     }
                 }
                 .glassContainer(spacing: 4)
-                .offset(y: -3.5)
-                .padding(.horizontal, 5)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 4)
                 .onHover{ hovering in (overStack, overStack2) = (-1, -1) }
                 VStack(alignment:.leading,spacing: 0) {
                     if allDevices.count < 1 && hiddenDevices.count < 1{
@@ -464,31 +464,11 @@ struct popover: View {
                     }
                     ForEach(allDevices.indices, id: \.self) { index in
                         VStack(spacing: 0){
-                                HStack {
-                                    deviceIconImage(allDevices[index])
-                                        .resizable()
-                                        .aspectRatio(contentMode: .fit)
-                                        .foregroundColor(.white)
-                                        .frame(width: 28, height: 26, alignment: .center)
-                                    HStack(spacing: 1) {
-                                        deviceNameText(allDevices[index])
-                                            .font(.system(size: 15, weight: .medium))
-                                            .foregroundColor(.white)
-                                            .frame(height: 32, alignment: .center)
-                                        Spacer().frame(width: 0.5)
-                                        if alertList.map({$0.name}).contains(allDevices[index].deviceName) {
-                                            Image(systemName: "bell.fill")
-                                                .font(.system(size: 10))
-                                                .foregroundColor(.blackWhite)
-                                        }
-                                        if pinnedList.contains(allDevices[index].deviceName) {
-                                            Image(systemName: "pin.fill")
-                                                .font(.system(size: 10))
-                                                .foregroundColor(.blackWhite)
-                                                .offset(y: 0.2)
-                                        }
-                                    }.padding(.horizontal, 7)
-                                    Spacer()
+                                DeviceRowView(
+                                    item: allDevices[index],
+                                    hasAlert: alertList.contains { $0.name == allDevices[index].deviceName },
+                                    isPinned: pinnedList.contains(allDevices[index].deviceName)
+                                ) {
                                     if allDevices[index].hasBattery {
                                         if overStack == index {
                                             HStack(spacing: 3) {
@@ -613,18 +593,11 @@ struct popover: View {
                                                 }
                                             }
                                         } else {
-                                            Text("\(allDevices[index].batteryLevel)%")
-                                                .foregroundColor(Color.white)
-                                                .font(.system(size: 15, weight: .medium).monospacedDigit())
-                                            BatteryView(item: allDevices[index])
-                                                .scaleEffect(0.85)
+                                            DeviceBatteryStatusView(item: allDevices[index])
                                         }
                                     }
                                 }
-                                .padding(.vertical, 10)
-                                .padding(.leading, 14)
-                                .padding(.trailing, 16)
-                                .background(overStack == index ? Color.blackWhite.opacity(0.15) : .clear)//.cornerRadius(4)
+                                .background(overStack == index ? Color.primary.opacity(0.06) : .clear)//.cornerRadius(4)
                                 .clipShape(RoundedCornersShape(radius: 2.9, corners: index == allDevices.count - (hiddenDevices.count > 0 ? 0 : 1) ? [.bottomLeft, .bottomRight] : (index == 0 ? [.topLeft, .topRight] : [])))
                                 .onHover{ hovering in
                                     overStack2 = -1
@@ -705,7 +678,9 @@ struct popover: View {
                                         }
                                     }
                                 }*/
-                            if index != allDevices.count-1 { Divider().padding(.trailing, 5) }
+                            if index != allDevices.count-1 {
+                                DeviceRowSeparator()
+                            }
                         }
                     }
                     if hiddenDevices.count > 0 {
@@ -784,7 +759,7 @@ struct popover: View {
                 }
             }
         }
-        .frame(width: 360)
+        .frame(width: compactPopoverWidth)
         .onAppear { allDevices = allDevice }
         .onReceive(mainTimer) { t in
             if !fromDock && menuPopover.isShown {
@@ -934,8 +909,8 @@ struct nearcastView: View {
                             if devices[index].hasBattery {
                                 Text("\(devices[index].batteryLevel)%")
                                     .foregroundColor((devices[index].batteryLevel <= 10) ? Color.darkMyRed : .primary)
-                                    .font(.system(size: 15, weight: .medium).monospacedDigit())
-                                BatteryView(item: devices[index])
+                                    .font(.system(size: 14, weight: .medium).monospacedDigit())
+                                DeviceBatteryView(item: devices[index])
                                     .scaleEffect(0.85)
                             }
                         }
@@ -1003,10 +978,4 @@ func updatedAgoText(_ device: Device) -> Text {
     return Text("\(Int((Date().timeIntervalSince1970 - time) / 60))" + " mins ago".local)
         .font(.system(size: 11, weight: .medium))
         .foregroundColor(.secondary)
-}
-
-// 设备名；超过 10 分钟没有更新时加上警示符号
-func deviceNameText(_ device: Device) -> Text {
-    let stale = (Date().timeIntervalSince1970 - device.lastUpdate) / 60 > 10
-    return Text((stale ? "⚠︎ " : "") + device.deviceName)
 }

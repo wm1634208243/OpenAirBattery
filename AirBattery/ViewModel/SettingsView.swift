@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Combine
 import ServiceManagement
 import WidgetKit
 
@@ -31,7 +32,7 @@ struct SettingsView: View {
                 NavigationLink(destination: WidgetView(), tag: "Widget", selection: $selectedItem) {
                     Label("Widget", image: "widget")
                 }
-                NavigationLink(destination: BlacklistView(), tag: "Blocklist", selection: $selectedItem) {
+                NavigationLink(destination: BlacklistView().frame(height: 440), tag: "Blocklist", selection: $selectedItem) {
                     Label("Blocklist", image: "blacklist")
                 }
                 if showDebug {
@@ -41,6 +42,7 @@ struct SettingsView: View {
                 }
             }
             .listStyle(.sidebar)
+            .frame(height: 431)
             .padding(.top, 9)
         }
         .frame(width: 600, height: 440)
@@ -297,7 +299,8 @@ struct DisplayView: View {
                     Text("Outside").tag("outside")
                 }.disabled(!intBattOnStatusBar)
                 Divider().opacity(0.5)
-                SPicker("Remove Offline Device", selection: $disappearTime) {
+                SPicker("Remove Offline Device", selection: $disappearTime, tips: "Immediate disconnect removal is available for classic Bluetooth. BLE devices use a 30-second grace period.") {
+                    Text("Immediately").tag(0)
                     Text("Never").tag(UInt32.max)
                     Text("after 20min").tag(20)
                     Text("after 40min").tag(40)
@@ -384,66 +387,143 @@ struct WidgetView: View {
 struct BlacklistView: View {
     @AppStorage("whitelistMode") var whitelistMode = false
     @State private var blockedItems = [String]()
+    @State private var scannedDevices = [Device]()
+    @State private var rememberedDevices = [Device]()
     @State private var temp = ""
     @State private var showSheet = false
-    @State private var editingIndex: Int?
-    
+    private let listTimer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+
+    private var entries: [DeviceListEntry] {
+        DeviceListSelection.entries(devices: scannedDevices, remembered: rememberedDevices, names: blockedItems)
+    }
+
+    private var selectionHint: String {
+        whitelistMode
+            ? "Checked devices are allowed. Other devices are hidden."
+            : "Check a device to hide it. Uncheck it to show it again."
+    }
+
     var body: some View {
         SForm(noSpacer: true) {
             SGroupBox(label: "Blocklist") {
-                    SToggle("Allowlist Mode", isOn: $whitelistMode)
-                    Divider().opacity(0.5)
-                    HStack {
-                        Spacer()
-                        Text(whitelistMode ? "Only the following devices will be showed" : "The following devices will be ignored")
-                            .foregroundColor(.secondary)
-                        Spacer()
+                SToggle("Allowlist Mode", isOn: $whitelistMode)
+                Divider().opacity(0.5)
+                Text(selectionHint.local)
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                deviceList
+                HStack {
+                    Button {
+                        temp = ""
+                        showSheet = true
+                    } label: {
+                        Label("Add by Name…", systemImage: "plus")
                     }
-                    ZStack(alignment: Alignment(horizontal: .trailing, vertical: .bottom)) {
-                        List {
-                            ForEach(0..<blockedItems.count, id: \.self) { index in
-                                HStack {
-                                    Image(systemName: "minus.circle.fill")
-                                        .font(.system(size: 12))
-                                        .foregroundColor(.red)
-                                        .onTapGesture { if editingIndex == nil { blockedItems.remove(at: index) } }
-                                    Text(blockedItems[index])
-                                }
+                    Spacer()
+                    Text("Selected devices")
+                        .foregroundColor(.secondary)
+                    Text("\(Set(blockedItems.map(DeviceListSelection.normalized)).count)")
+                        .monospacedDigit()
+                        .foregroundColor(.secondary)
+                }
+                .controlSize(.small)
+            }
+        }
+        .onAppear {
+            blockedItems = ud.stringArray(forKey: "blockedDevices") ?? []
+            refreshDevices()
+        }
+        .onReceive(listTimer) { _ in refreshDevices() }
+        .onChange(of: blockedItems) { names in
+            ud.set(names, forKey: "blockedDevices")
+            refreshDisplayedDevices()
+        }
+        .onChange(of: whitelistMode) { _ in refreshDisplayedDevices() }
+        .sheet(isPresented: $showSheet) { manualEntry }
+    }
+
+    private var deviceList: some View {
+        List {
+            if entries.isEmpty {
+                Text("No scanned devices yet. You can add a device by name.")
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 12)
+            }
+            ForEach(entries) { entry in
+                Toggle(isOn: Binding(
+                    get: { DeviceListSelection.contains(entry.name, in: blockedItems) },
+                    set: { blockedItems = DeviceListSelection.setting($0, name: entry.name, in: blockedItems) }
+                )) {
+                    HStack(spacing: 8) {
+                        Group {
+                            if let device = entry.device {
+                                deviceIconImage(device).resizable().scaledToFit()
+                            } else {
+                                Image(systemName: "questionmark.square.dashed").resizable().scaledToFit()
                             }
                         }
-                        Button(action: {
-                            showSheet = true
-                        }) {
-                            Image(systemName: "plus.square.fill")
-                                .font(.system(size: 20))
+                        .frame(width: 22, height: 22)
+                        .foregroundColor(.primary)
+                        Text(entry.name.trimmingCharacters(in: .whitespacesAndNewlines))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 4)
+                        if entry.isRecentlySeen, let device = entry.device, device.hasBattery {
+                            Text("\(device.batteryLevel)%")
+                                .monospacedDigit()
+                                .foregroundColor(.secondary)
+                        } else if !entry.isRecentlySeen {
+                            Text("Not recently seen")
+                                .font(.caption)
                                 .foregroundColor(.secondary)
                         }
-                        .buttonStyle(.plain)
-                        .sheet(isPresented: $showSheet){
-                            VStack {
-                                TextField("Enter Device Name".local, text: $temp).frame(width: 300)
-                                HStack(spacing: 20) {
-                                    Button {
-                                        if temp == "" { return }
-                                        if !blockedItems.contains(temp) { blockedItems.append(temp) }
-                                        temp = ""
-                                        showSheet = false
-                                    } label: {
-                                        Text("Add to List").frame(width: 80)
-                                    }.keyboardShortcut(.defaultAction)
-                                    Button {
-                                        showSheet = false
-                                    } label: {
-                                        Text("Cancel").frame(width: 80)
-                                    }
-                                }.padding(.top, 10)
-                            }.padding()
-                        }
                     }
+                    .padding(.vertical, 3)
+                }
+                .toggleStyle(.checkbox)
+                .help(entry.name + "\n" + selectionHint.local)
             }
-            .onAppear { blockedItems = (ud.object(forKey: "blockedDevices") as? [String]) ?? [String]() }
-            .onChange(of: blockedItems) { b in ud.setValue(b, forKey: "blockedDevices") }
         }
+        .listStyle(.inset)
+        .frame(minHeight: 140, idealHeight: 220, maxHeight: 240)
+    }
+
+    private var manualEntry: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Enter Device Name").font(.headline)
+            TextField("Enter Device Name".local, text: $temp)
+                .frame(width: 300)
+            HStack {
+                Spacer()
+                Button("Cancel") { showSheet = false }
+                    .keyboardShortcut(.cancelAction)
+                Button("Add to List") {
+                    blockedItems = DeviceListSelection.setting(true, name: DeviceListSelection.normalized(temp), in: blockedItems)
+                    showSheet = false
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(DeviceListSelection.normalized(temp).isEmpty)
+            }
+        }
+        .padding(20)
+    }
+
+    private func refreshDevices() {
+        // 只读已有扫描快照，不额外启动蓝牙扫描或连接设备。
+        let snapshot = AirBatteryModel.getAll(noFilter: true, includeBlocked: true)
+        if scannedDevices != snapshot { scannedDevices = snapshot }
+        let remembered = DeviceListSelection.entries(
+            devices: snapshot, remembered: rememberedDevices, names: []
+        ).compactMap(\.device)
+        if rememberedDevices != remembered { rememberedDevices = remembered }
+    }
+
+    private func refreshDisplayedDevices() {
+        AirBatteryModel.writeData()
+        WidgetCenter.shared.reloadAllTimelines()
     }
 }
 
