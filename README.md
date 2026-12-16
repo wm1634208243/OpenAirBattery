@@ -27,9 +27,9 @@ The original performance and concurrency fixes were submitted upstream as [lihao
 
 ## Download and install
 
-Download the universal ZIP from [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest), extract it, and move `OpenAirBattery.app` to Applications. Release notes are available in [English and Chinese](docs/releases/v1.6.4.md). Maintained by [wm1634208243](https://github.com/wm1634208243).
+Download `OpenAirBattery-1.6.4-universal.pkg` from [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest), open it, and follow Installer to place the app in Applications. No manual archive extraction is needed. The universal ZIP remains available as an alternative. Release notes are available in [English and Chinese](docs/releases/v1.6.4.md). Maintained by [wm1634208243](https://github.com/wm1634208243).
 
-Public builds use an ad-hoc signature and are **not notarized by Apple**. Gatekeeper may block the first launch. After checking the source and download, use the per-app approval in System Settings → Privacy & Security if offered by macOS. Keep system-wide security protection enabled. Self-signed local development certificates are never uploaded to GitHub.
+Public PKG installers are unsigned. The app uses an ad-hoc signature. Neither is **notarized by Apple**, so macOS may show security warnings for the installer or app. After checking the source and download, use the per-item Open Anyway option in System Settings → Privacy & Security if macOS offers it. Keep system-wide security protection enabled. Self-signed local development certificates are never uploaded to GitHub.
 
 To verify a download, put the release assets in the same directory and run `shasum -a 256 -c SHA256SUMS.txt`. `SOURCE.txt` identifies the source commit. The corresponding source is also available from each release's GitHub source archives.
 
@@ -57,13 +57,13 @@ With a self-signed certificate the app needs the `com.apple.security.cs.disable-
 
 Ad-hoc and self-signed signatures do not establish Apple-verified publisher trust. Public downloads can require manual approval. Developer ID signing and notarization require an Apple Developer account and are not configured for this release.
 
-The build script produces both `arm64` and `x86_64` slices and uses the checked-in Swift package versions. To verify signatures and architectures, create a ZIP and write checksums, run `./scripts/package-release.sh` after building. Files are written to `build/release/`. When switching signing identities in an existing build directory, clean the Xcode build products before rebuilding.
+The build script produces both `arm64` and `x86_64` slices and uses the checked-in Swift package versions. To verify signatures and architectures, create a ZIP and PKG installer, and write checksums, run `./scripts/package-release.sh` after building. Files are written to `build/release/`. The PKG is unsigned and is not notarized. When switching signing identities in an existing build directory, clean the Xcode build products before rebuilding.
 
 ## GitHub builds and releases
 
-[Build and Release](https://github.com/wm1634208243/OpenAirBattery/actions/workflows/release.yml) runs the battery-source and presentation checks, builds the universal app, verifies bundled signatures and binary architectures, and uploads the ZIP, license, source reference and SHA-256 checksums. Build logs and rendered UI fixtures are retained as diagnostic artifacts.
+[Build and Release](https://github.com/wm1634208243/OpenAirBattery/actions/workflows/release.yml) runs the battery-source and presentation checks, builds the universal app, verifies bundled signatures and binary architectures, and uploads both a PKG installer and ZIP, license, source reference and SHA-256 checksums. Build logs and rendered UI fixtures are retained as diagnostic artifacts.
 
-Pushes to `main`, pull requests and manual workflow runs build artifacts without publishing a release. A `v*` tag also publishes a GitHub Release after all checks succeed. The tag must match the app version and have bilingual notes at `docs/releases/<tag>.md`. Builds use an ad-hoc signature without importing private signing keys. Publishing a GitHub Release does not enable Sparkle updates or populate the appcast.
+Pushes to `main`, pull requests and manual workflow runs build artifacts without publishing a release. A `v*` tag also publishes a GitHub Release after all checks succeed. To add new packaging assets to an existing release, manually run the workflow with its release tag. The tag must match the app version and have bilingual notes at `docs/releases/<tag>.md`. Builds use an ad-hoc signature without importing private signing keys. Publishing a GitHub Release does not enable Sparkle updates or populate the appcast.
 
 ## Battery source regression checks
 

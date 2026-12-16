@@ -27,9 +27,9 @@ OpenAirBattery 是 [AirBattery](https://github.com/lihaoyun6/AirBattery)（作�
 
 ## 下载与安装
 
-从 [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest) 下载通用 ZIP，解压后将 `OpenAirBattery.app` 移到“应用程序”。本次发布说明提供[中英文版本](docs/releases/v1.6.4.md)，维护者为 [wm1634208243](https://github.com/wm1634208243)。
+从 [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest) 下载 `OpenAirBattery-1.6.4-universal.pkg`，打开后按安装器提示将应用安装到“应用程序”。无需手动解压。通用 ZIP 仍作为备用下载提供。本次发布说明提供[中英文版本](docs/releases/v1.6.4.md)，维护者为 [wm1634208243](https://github.com/wm1634208243)。
 
-公开构建使用临时签名，**未经 Apple 公证**，首次启动可能被 Gatekeeper 阻止。核对源码和下载后，如 macOS 提供相关选项，可在“系统设置 → 隐私与安全性”中单独允许此应用，保留全局系统安全保护。本机自签名开发证书不会上传到 GitHub。
+公开 PKG 安装包未签名，应用使用临时签名，二者均**未经 Apple 公证**。macOS 可能对安装包或应用显示安全提示。核对下载和源码后，如系统提供相关选项，可在“系统设置 → 隐私与安全性”中对相应项目单独选择“仍要打开”，保留全局系统安全保护。本机自签名开发证书不会上传到 GitHub。
 
 将 Release 附件下载到同一目录后，运行 `shasum -a 256 -c SHA256SUMS.txt` 核对完整性。`SOURCE.txt` 标明源码提交，对应源码也可从每个 Release 的 GitHub 源码归档下载。
 
@@ -55,13 +55,13 @@ CODE_SIGN_IDENTITY="我的证书名" ./scripts/build.sh
 
 自签名和临时签名均不具备 Apple 验证的发布者身份，公开下载可能需要手动允许启动。Developer ID 签名和公证需要 Apple 开发者账号，本次发布未配置。
 
-构建脚本生成 `arm64` 和 `x86_64` 两种架构，并使用仓库锁定的 Swift 包版本。构建后运行 `./scripts/package-release.sh`，可校验签名和二进制架构，并生成 ZIP 和校验值，产物位于 `build/release/`。在同一构建目录中切换签名身份时，先清理 Xcode 构建产物再重新构建。
+构建脚本生成 `arm64` 和 `x86_64` 两种架构，并使用仓库锁定的 Swift 包版本。构建后运行 `./scripts/package-release.sh`，可校验签名和二进制架构，并生成 ZIP、PKG 安装包及校验值，产物位于 `build/release/`。PKG 未签名且未经公证。在同一构建目录中切换签名身份时，先清理 Xcode 构建产物再重新构建。
 
 ## GitHub 构建与发布
 
-[Build and Release](https://github.com/wm1634208243/OpenAirBattery/actions/workflows/release.yml) 会运行电量数据源和界面检查，构建通用应用，验证包内签名与二进制架构，并上传 ZIP、许可证、源码引用及 SHA-256 校验值。构建日志和界面样例作为诊断附件保留。
+[Build and Release](https://github.com/wm1634208243/OpenAirBattery/actions/workflows/release.yml) 会运行电量数据源和界面检查，构建通用应用，验证包内签名与二进制架构，并上传 PKG 安装包、ZIP、许可证、源码引用及 SHA-256 校验值。构建日志和界面样例作为诊断附件保留。
 
-推送 `main`、提交 PR 或手动运行工作流会生成构建附件。推送 `v*` 标签还会在全部检查通过后发布 GitHub Release，标签必须与应用版本一致，并在 `docs/releases/<标签>.md` 中提供双语发布说明。云端使用临时签名，不导入私有签名密钥。发布 GitHub Release 不会自动启用 Sparkle 更新，也不会填充 appcast。
+推送 `main`、提交 PR 或手动运行工作流会生成构建附件。推送 `v*` 标签会在全部检查通过后发布 GitHub Release。手动运行工作流并填写标签，可以为已有 Release 补传新的打包附件。标签必须与应用版本一致，并在 `docs/releases/<标签>.md` 中提供双语发布说明。云端使用临时签名，不导入私有签名密钥。发布 GitHub Release 不会自动启用 Sparkle 更新，也不会填充 appcast。
 
 ## 电量数据源回归检查
 
