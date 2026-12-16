@@ -574,16 +574,18 @@ func getHeadphoneModel(_ model: String) -> String {
     }
 }
 
-// 应用自带的图标图片与系统符号名称不一致时的对应关系
+// 应用自带的图标图片与系统符号名称不一致时的对应关系；系统没有的型号退到最接近的符号
 let deviceSymbolNames: [String: String] = [
     "macbook": "laptopcomputer", "macbook.gen1": "laptopcomputer", "macmini.fill": "macmini", "macstudio.fill": "macstudio",
     "keyboard.fill": "keyboard", "computermouse.fill": "computermouse", "magicmouse.fill": "magicmouse",
     "trackpad.fill": "trackpad", "gamecontroller.fill": "gamecontroller", "hifispeaker.fill": "hifispeaker",
-    "airpod3.left": "airpod.left", "airpod4.left": "airpod.left", "airpodpro.left": "airpod.left",
-    "airpod3.right": "airpod.right", "airpod4.right": "airpod.right", "airpodpro.right": "airpod.right",
+    "airpodpro.left": "airpodpro.left", "airpodpro.right": "airpodpro.right",
+    "airpod3.left": "airpod.gen3.left", "airpod3.right": "airpod.gen3.right",
+    "airpod4.left": "airpod.gen3.left", "airpod4.right": "airpod.gen3.right",
     "airpods.case.fill": "airpods.chargingcase", "airpods1.case.fill": "airpods.chargingcase",
     "airpods3.case.fill": "airpods.chargingcase", "airpods4.case.fill": "airpods.chargingcase",
-    "airpodspro.case.fill": "airpods.chargingcase", "airpods3": "airpods", "airpods4": "airpods", "airpodspro": "airpods",
+    "airpodspro.case.fill": "airpods.chargingcase",
+    "airpods3": "airpods.gen3", "airpods4": "airpods.gen4",
 ]
 
 // 设备图标对应的系统符号；返回 nil 表示系统没有对应符号（如 Beats 系列），沿用项目自带的图片
