@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Renders the OpenAirBattery app icon: a frosted glass tile with the lightning
+"""Renders the OpenAirBattery app icon: a dark blue frosted glass tile with the lightning
 bolt of the original AirBattery icon (requires Pillow and numpy).
 
 Usage: scripts/make-icon.py [OUTPUT_DIR]
@@ -87,12 +87,12 @@ def render(px):
     img.alpha_composite(shadow)
 
     # frosted green glass: light at the top, saturated towards the bottom, never fully opaque
-    tint = gradient((px, px), [(0.0, (240, 252, 244, 150)), (0.5, (150, 232, 182, 150)), (1.0, (18, 186, 86, 205))])
+    tint = gradient((px, px), [(0.0, (86, 126, 205, 215)), (0.5, (36, 86, 176, 225)), (1.0, (10, 48, 128, 238))])
     img.alpha_composite(clipped(tint, mask))
 
     # soft light falling in from the upper left
     glow = Image.new("RGBA", (px, px), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).ellipse((60 * k, -140 * k, 760 * k, 560 * k), fill=(255, 255, 255, 90))
+    ImageDraw.Draw(glow).ellipse((60 * k, -140 * k, 760 * k, 560 * k), fill=(255, 255, 255, 60))
     img.alpha_composite(clipped(glow.filter(ImageFilter.GaussianBlur(70 * k)), mask))
 
     # rim: bright edge on top, shaded edge and a thin dark outline at the bottom
@@ -102,12 +102,12 @@ def render(px):
     img.alpha_composite(hi)
 
     wide = ring_mask((px, px), (body[0] + 8 * k, body[1] + 8 * k, body[2] - 8 * k, body[3] - 8 * k), max(1, int(18 * k)))
-    shade = Image.new("RGBA", (px, px), (0, 40, 16, 0))
+    shade = Image.new("RGBA", (px, px), (0, 18, 48, 0))
     shade.putalpha(Image.composite(vertical_alpha((px, px), 0, 80), Image.new("L", (px, px), 0), wide.filter(ImageFilter.GaussianBlur(5 * k))))
     img.alpha_composite(shade)
 
     outline = ring_mask((px, px), body, max(1, int(2 * k)))
-    line = Image.new("RGBA", (px, px), (0, 30, 12, 0))
+    line = Image.new("RGBA", (px, px), (0, 14, 40, 0))
     line.putalpha(Image.composite(vertical_alpha((px, px), 0, 70), Image.new("L", (px, px), 0), outline))
     img.alpha_composite(line)
 
@@ -127,11 +127,11 @@ def render(px):
     bolt_mask = Image.new("L", (px, px), 0); bolt_mask.paste(bolt, (bx, by))
 
     bsh = Image.new("L", (px, px), 0); bsh.paste(bolt_mask, (int(6 * k), int(16 * k)))
-    bshadow = Image.new("RGBA", (px, px), (0, 40, 16, 0))
+    bshadow = Image.new("RGBA", (px, px), (0, 18, 48, 0))
     bshadow.putalpha(bsh.filter(ImageFilter.GaussianBlur(16 * k)).point(lambda v: int(v * 0.45)))
     img.alpha_composite(bshadow)
 
-    fill = gradient((px, px), [(0.0, (252, 254, 252, 248)), (1.0, (196, 238, 208, 248))])
+    fill = gradient((px, px), [(0.0, (253, 254, 255, 250)), (1.0, (212, 231, 252, 250))])
     img.alpha_composite(clipped(fill, bolt_mask))
 
     gloss = Image.new("RGBA", (px, px), (0, 0, 0, 0))
