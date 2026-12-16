@@ -22,6 +22,19 @@ let ncFolder = fd.urls(for: .libraryDirectory, in: .userDomainMask).first!.appen
 let systemUUID = getMacDeviceUUID()
 var dockWindow = AutoHideWindow()
 var menuPopover = NSPopover()
+
+// 每秒读取一次键盘、鼠标等设备的电量；读取本身只需几毫秒，串行执行避免重叠
+var liveBatteryTimer: DispatchSourceTimer?
+
+func startLiveBatteryTimer() {
+    guard liveBatteryTimer == nil else { return }
+    let queue = DispatchQueue(label: "com.wm1634208243.OpenAirBattery.liveBattery", qos: .utility)
+    let timer = DispatchSource.makeTimerSource(queue: queue)
+    timer.schedule(deadline: .now() + 1, repeating: 1.0)
+    timer.setEventHandler { MagicBattery.shared.readLiveBatteries() }
+    timer.resume()
+    liveBatteryTimer = timer
+}
 let bleBattery = BLEBattery()
 let btdBattery = BTDBattery()
 var updateDelay = 1
@@ -241,6 +254,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         btdBattery.startScan()
         MagicBattery.shared.startScan()
         IDeviceBattery.shared.startScan()
+        startLiveBatteryTimer()
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             AirBatteryModel.writeData()

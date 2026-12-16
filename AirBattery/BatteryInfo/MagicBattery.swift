@@ -10,7 +10,13 @@ import IOBluetooth
 
 class SPBluetoothDataModel {
     static var shared: SPBluetoothDataModel = SPBluetoothDataModel()
-    var data: String = "{}"
+    private let lock = NSLock()
+    private var storedData: String = "{}"
+    // system_profiler 的结果会被后台定时器刷新，读取方在其它线程，读写都经过 lock
+    var data: String {
+        get { lock.lock(); defer { lock.unlock() }; return storedData }
+        set { lock.lock(); storedData = newValue; lock.unlock() }
+    }
     
     func refeshData(completion: (String) -> Void, error: (() -> Void)? = nil) {
         if let result = process(path: "/usr/sbin/system_profiler", arguments: ["SPBluetoothDataType", "-json"]) {
@@ -49,6 +55,16 @@ class MagicBattery {
                 self.getOldMagicMouse()
             }
         //}
+    }
+    
+    // 快速路径：从系统蓝牙守护进程和 IORegistry 读取，耗时几毫秒，由每秒定时器调用
+    func readLiveBatteries() {
+        guard readBTDevice else { return }
+        getIOBTBattery()
+        getMagicBattery()
+        getOldMagicKeyboard()
+        getOldMagicTrackpad()
+        getOldMagicMouse()
     }
     
     func findParentKey(forValue value: Any, in json: [String: Any]) -> String? {
