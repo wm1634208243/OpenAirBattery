@@ -384,6 +384,7 @@ class MagicBattery {
         let pairedDevices = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []
         let now = Date().timeIntervalSince1970
         var headphoneGroups: [String: [Device]] = [:]
+        let headphoneNamesByGroupID = AccessoryPowerSource.headphoneNamesByGroupIdentifier(sources)
 
         for source in sources {
             let name = source.name
@@ -395,28 +396,33 @@ class MagicBattery {
             let deviceID = pairedAddress?.replacingOccurrences(of: "-", with: ":").uppercased()
                 ?? source.identifier
 
-            if ["Headset", "Headphones"].contains(category) {
+            if source.isHeadphoneAccessory {
                 let type: String
                 let suffix: String
-                switch source.part?.lowercased() {
+                let part = category.localizedCaseInsensitiveContains("Audio Battery Case")
+                    ? "case" : source.part?.lowercased()
+                switch part {
                 case "left": (type, suffix) = ("ap_pod_left", " 🄻")
                 case "right": (type, suffix) = ("ap_pod_right", " 🅁")
                 case "case": (type, suffix) = ("ap_case", " (Case)".local)
                 case nil: (type, suffix) = ("Headphones", "")
                 default: continue
                 }
-                if headphoneGroups[name] == nil { headphoneGroups[name] = [] }
+                let groupName = part == "case"
+                    ? source.groupIdentifier.flatMap { headphoneNamesByGroupID[$0] } ?? name
+                    : name
+                if headphoneGroups[groupName] == nil { headphoneGroups[groupName] = [] }
                 guard source.isPresent else { continue }
                 let model = source.productID.map { getHeadphoneModel(String($0, radix: 16)) }
-                headphoneGroups[name, default: []].append(Device(
+                headphoneGroups[groupName, default: []].append(Device(
                     deviceID: source.identifier,
                     deviceType: type,
-                    deviceName: name + suffix,
+                    deviceName: groupName + suffix,
                     deviceModel: model,
                     batteryLevel: source.level,
                     isCharging: source.isCharging ? 1 : 0,
                     isCharged: source.isCharged,
-                    parentName: suffix.isEmpty ? "" : name + " (Case)".local,
+                    parentName: suffix.isEmpty ? "" : groupName + " (Case)".local,
                     lastUpdate: now))
                 continue
             }

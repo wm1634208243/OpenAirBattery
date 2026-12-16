@@ -79,6 +79,7 @@ struct AccessoryPowerSource {
     let category: String
     let level: Int
     let part: String?
+    let groupIdentifier: String?
     let productID: Int?
     let isPresent: Bool
     let isCharging: Bool
@@ -89,10 +90,25 @@ struct AccessoryPowerSource {
         if ["Mouse", "Keyboard", "Trackpad"].contains(where: { category.localizedCaseInsensitiveContains($0) }) {
             return true
         }
-        guard category.localizedCaseInsensitiveContains("Headset")
-                || category.localizedCaseInsensitiveContains("Headphones") else { return false }
+        guard isHeadphoneAccessory else { return false }
+        if category.localizedCaseInsensitiveContains("Audio Battery Case") { return true }
         guard let part else { return true }
         return ["left", "right", "case"].contains(part.lowercased())
+    }
+
+    var isHeadphoneAccessory: Bool {
+        category.localizedCaseInsensitiveContains("Headset")
+            || category.localizedCaseInsensitiveContains("Headphones")
+            || category.localizedCaseInsensitiveContains("Audio Battery Case")
+    }
+
+    static func headphoneNamesByGroupIdentifier(_ sources: [AccessoryPowerSource]) -> [String: String] {
+        Dictionary(sources.compactMap { source -> (String, String)? in
+            guard source.isPresent, source.isHeadphoneAccessory,
+                  !source.category.localizedCaseInsensitiveContains("Audio Battery Case"),
+                  let groupIdentifier = source.groupIdentifier else { return nil }
+            return (groupIdentifier, source.name)
+        }, uniquingKeysWith: { first, _ in first })
     }
 
     // pmset 输出多个独立 plist。任一文档损坏时保留上次快照，不能把读取失败当成全部离线。
@@ -119,6 +135,7 @@ struct AccessoryPowerSource {
                 category: category,
                 level: level,
                 part: source["Part Identifier"] as? String,
+                groupIdentifier: source["Group Identifier"] as? String,
                 productID: (source["Product ID"] as? NSNumber)?.intValue,
                 isPresent: source["Is Present"] as? Bool ?? true,
                 isCharging: source["Is Charging"] as? Bool ?? false,

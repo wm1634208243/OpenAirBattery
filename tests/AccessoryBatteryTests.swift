@@ -8,13 +8,15 @@ func plist(_ properties: [String: Any]) -> String {
     return String(data: data, encoding: .utf8)!
 }
 
-func source(_ name: String, part: String? = nil, level: Int = 100, present: Bool = true) -> String {
+func source(_ name: String, part: String? = nil, level: Int = 100, present: Bool = true,
+            category: String = "Headset", groupIdentifier: String? = nil) -> String {
     var fields: [String: Any] = [
-        "Type": "Accessory Source", "Name": name, "Accessory Category": "Headset",
+        "Type": "Accessory Source", "Name": name, "Accessory Category": category,
         "Current Capacity": level, "Is Present": present, "Product ID": 8219,
         "Is Charging": false, "Is Charged": level == 100
     ]
     fields["Part Identifier"] = part
+    fields["Group Identifier"] = groupIdentifier
     return plist(fields)
 }
 
@@ -50,6 +52,16 @@ let mouseSource = plist(["Type": "Accessory Source", "Name": "Mouse", "Accessory
 check(AccessoryPowerSource.parse(mouseSource)![0].isSupportedBatteryAccessory, "pmset mouse accessories are displayable")
 let keyboardSource = plist(["Type": "Accessory Source", "Name": "Keyboard", "Accessory Category": "Keyboard", "Current Capacity": 100])
 check(AccessoryPowerSource.parse(keyboardSource)![0].isSupportedBatteryAccessory, "pmset keyboard accessories are displayable")
+let groupedHeadset = AccessoryPowerSource.parse(source("wm的AirPods", part: "Right", category: "Headset",
+                                                       groupIdentifier: "airpods-group"))![0]
+let reportedCase = AccessoryPowerSource.parse(source("wm的AirPods充电盒", part: "Case", level: 100,
+                                                      category: "Audio Battery Case", groupIdentifier: "airpods-group"))![0]
+check(reportedCase.isHeadphoneAccessory && reportedCase.isSupportedBatteryAccessory,
+      "macOS Audio Battery Case category is recognized as a supported accessory")
+check(reportedCase.groupIdentifier == "airpods-group", "case group identifier is parsed")
+let groupNames = AccessoryPowerSource.headphoneNamesByGroupIdentifier([groupedHeadset, reportedCase])
+check(groupNames[reportedCase.groupIdentifier!] == "wm的AirPods",
+      "charging case maps to its headphone name through Group Identifier")
 
 let left = device("Test AirPods 🄻", type: "ap_pod_left", level: 61)
 let right = device("Test AirPods 🅁", type: "ap_pod_right")
