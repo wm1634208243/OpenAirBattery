@@ -1,5 +1,7 @@
 # OpenAirBattery
 
+[English](README.md) | **简体中文**
+
 在 Mac 的菜单栏、程序坞和小组件里查看你所有设备的电量：Mac、iPhone、iPad、Apple Watch、AirPods、Magic 配件，以及第三方蓝牙键盘和鼠标。
 
 ![预览](img/preview.png)

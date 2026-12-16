@@ -1,5 +1,7 @@
 # OpenAirBattery
 
+**English** | [简体中文](README_zh.md)
+
 Battery levels of all your devices on the Mac menu bar, Dock and widgets: your Mac, iPhone, iPad, Apple Watch, AirPods, Magic accessories and third-party Bluetooth keyboards and mice.
 
 ![Preview](img/preview.png)
