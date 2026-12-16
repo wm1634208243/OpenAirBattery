@@ -11,8 +11,12 @@ extension View {
     /// 悬停高亮：macOS 26 及以上显示为系统玻璃胶囊，旧系统使用 legacy 指定的半透明背景
     @ViewBuilder func hoverGlass(_ active: Bool, legacy: Color = .clear) -> some View {
         if #available(macOS 26.0, *) {
-            self.padding(3)
-                .glassEffect(active ? .regular.interactive() : .clear, in: .capsule)
+            // 未悬停时不加任何背景；Glass.clear 仍会画出一层可见的圆面
+            if active {
+                self.padding(3).glassEffect(.regular.interactive(), in: .capsule)
+            } else {
+                self.padding(3)
+            }
         } else {
             self.background(active ? legacy : .clear, in: Capsule())
         }
