@@ -21,13 +21,13 @@ OpenAirBattery 是 [AirBattery](https://github.com/lihaoyun6/AirBattery)（作�
 - 菜单弹窗和大尺寸小组件共用常规系统字体（设备名 11 pt、百分比 10 pt）、校准后的系统图标、百分比列及电池图形。大尺寸小组件使用六个行位，分隔线延伸到右边缘，设备较多时适配八行。颜色跟随宿主外观。尚未达到完整像素一致，也未在真实小组件宿主中验证完全一致。列表仍可显示 iPhone 等附加设备，因此不保证与系统电池小组件完全一致。
 - “屏蔽设备”设置直接列出已扫描设备的图标和电量，勾选即可屏蔽，白名单模式下勾选表示允许显示。已有名单即使暂无近期数据也会保留，并支持手动输入名称，不增加设备扫描频率。
 - 使用独立的 Bundle ID（`com.wm1634208243.OpenAirBattery*`），可以和 AirBattery 同时安装。目前仍注册上游的 `airbattery://` URL scheme，两者同时安装时可能出现 URL 处理冲突。
-- “设置 → 通用 → 检查程序更新”仅在点击时查询 GitHub 最新正式版。如果有新版，可打开下载页手动安装。应用不会在后台检查或自动安装。
+- “设置 → 通用 → 检查程序更新”仅在点击时查询 GitHub 最新正式版。发现新版本后，点“下载并安装”会将通用 PKG 下载到“下载”文件夹、校验 SHA-256，并打开安装器。仍需在 macOS 中确认并完成安装；应用不会在后台检查或静默安装。此功能从 v1.6.11 开始提供，旧版本需要先手动升级一次。
 
 最初的性能和并发修复已提交给上游 [lihaoyun6/AirBattery#226](https://github.com/lihaoyun6/AirBattery/pull/226)。
 
 ## 下载与安装
 
-从 [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest) 下载 `OpenAirBattery-1.6.10-universal.pkg`，打开后按安装器提示将应用安装到“应用程序”。无需手动解压。通用 ZIP 仍作为备用下载提供。本次发布说明提供[中英文版本](docs/releases/v1.6.10.md)，维护者为 [wm1634208243](https://github.com/wm1634208243)。
+从 [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest) 下载 `OpenAirBattery-1.6.11-universal.pkg`，打开后按安装器提示将应用安装到“应用程序”。无需手动解压。通用 ZIP 仍作为备用下载提供。本次发布说明提供[中英文版本](docs/releases/v1.6.11.md)，维护者为 [wm1634208243](https://github.com/wm1634208243)。
 
 公开 PKG 安装包未签名，应用使用临时签名，二者均**未经 Apple 公证**。macOS 可能对安装包或应用显示安全提示。核对下载和源码后，如系统提供相关选项，可在“系统设置 → 隐私与安全性”中对相应项目单独选择“仍要打开”，保留全局系统安全保护。本机自签名开发证书不会上传到 GitHub。
 

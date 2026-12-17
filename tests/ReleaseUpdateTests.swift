@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 private final class GitHubFixture: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -6,23 +7,45 @@ private final class GitHubFixture: URLProtocol {
 
     override func startLoading() {
         let expected = "https://api.github.com/repos/wm1634208243/OpenAirBattery/releases/latest"
-        precondition(request.url?.absoluteString == expected)
-        precondition(request.value(forHTTPHeaderField: "Accept") == "application/vnd.github+json")
-        precondition(request.cachePolicy == .reloadIgnoringLocalCacheData)
-
         let fixture = request.value(forHTTPHeaderField: "X-Test-Fixture")!
         if fixture == "offline" {
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
             return
         }
 
+        let packageData = Data("OpenAirBattery test package".utf8)
+        if request.url?.path.hasSuffix("OpenAirBattery-1.6.10-universal.pkg") == true {
+            let status = fixture == "package-http-error" ? 503 : 200
+            let response = HTTPURLResponse(url: request.url!, statusCode: status,
+                                           httpVersion: "HTTP/1.1", headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            if status == 200 { client?.urlProtocol(self, didLoad: packageData) }
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
+
+        precondition(request.url?.absoluteString == expected)
+        precondition(request.value(forHTTPHeaderField: "Accept") == "application/vnd.github+json")
+        precondition(request.cachePolicy == .reloadIgnoringLocalCacheData)
+
         let status = Int(fixture) ?? 200
         let response = HTTPURLResponse(url: request.url!, statusCode: status,
                                        httpVersion: "HTTP/1.1", headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         // Even a valid body must not turn an HTTP error into a successful check.
+        let digest = SHA256.hash(data: packageData).map { String(format: "%02x", $0) }.joined()
+        let releaseTag = fixture == "missing-package" || fixture == "invalid-digest" ? "v1.6.10" : fixture
+        let releaseVersion = releaseTag.hasPrefix("v") ? String(releaseTag.dropFirst()) : releaseTag
+        let assets: [[String: Any]] = fixture == "missing-package" ? [] : [[
+            "name": "OpenAirBattery-\(releaseVersion)-universal.pkg",
+            "browser_download_url": "https://github.com/wm1634208243/OpenAirBattery/releases/download/\(releaseTag)/OpenAirBattery-\(releaseVersion)-universal.pkg",
+            "digest": fixture == "invalid-digest" ? "sha256:bad" : "sha256:\(digest)"
+        ]]
         let data = fixture == "broken-json" ? Data("not JSON".utf8) :
-            try! JSONEncoder().encode(["tag_name": status == 200 ? fixture : "v9.0.0"])
+            (try! JSONSerialization.data(withJSONObject: [
+                "tag_name": status == 200 ? releaseTag : "v9.0.0",
+                "assets": assets
+            ]))
         client?.urlProtocol(self, didLoad: data)
         client?.urlProtocolDidFinishLoading(self)
     }
@@ -38,6 +61,13 @@ private final class GitHubFixture: URLProtocol {
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
         return try await ReleaseUpdateChecker.check(installedVersion: installed, session: session)
+    }
+
+    static func makeSession(fixture: String) -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [GitHubFixture.self]
+        configuration.httpAdditionalHeaders = ["X-Test-Fixture": fixture]
+        return URLSession(configuration: configuration)
     }
 
     static func verify(_ description: String, _ installed: String, _ fixture: String,
@@ -59,15 +89,26 @@ private final class GitHubFixture: URLProtocol {
     }
 
     static func main() async throws {
-        let tagPage = URL(string: "https://github.com/wm1634208243/OpenAirBattery/releases/tag/v1.6.10")!
+        let packageData = Data("OpenAirBattery test package".utf8)
+        let digest = SHA256.hash(data: packageData).map { String(format: "%02x", $0) }.joined()
+        let update = ReleaseUpdateChecker.Update(
+            version: "1.6.10",
+            page: URL(string: "https://github.com/wm1634208243/OpenAirBattery/releases/tag/v1.6.10")!,
+            package: ReleaseUpdateChecker.Package(
+                url: URL(string: "https://github.com/wm1634208243/OpenAirBattery/releases/download/v1.6.10/OpenAirBattery-1.6.10-universal.pkg")!,
+                sha256: digest))
         try await verify("numeric comparison finds v1.6.10 after v1.6.9", "1.6.9", "v1.6.10",
-                         .updateAvailable(version: "1.6.10", page: tagPage))
+                         .updateAvailable(update))
         try await verify("equal versions are current", "1.6.10", "v1.6.10", .noNewerRelease)
         try await verify("a local build ahead of GitHub is not downgraded", "2.0.0", "v1.6.10", .noNewerRelease)
         try await verify("omitted patch is equivalent to zero", "1.7", "v1.7.0", .noNewerRelease)
         try await verify("an unprefixed stable tag can be used", "1.6.8", "1.6.9",
-                         .updateAvailable(version: "1.6.9", page: URL(string:
-                            "https://github.com/wm1634208243/OpenAirBattery/releases/tag/1.6.9")!))
+                         .updateAvailable(ReleaseUpdateChecker.Update(
+                            version: "1.6.9",
+                            page: URL(string: "https://github.com/wm1634208243/OpenAirBattery/releases/tag/1.6.9")!,
+                            package: ReleaseUpdateChecker.Package(
+                                url: URL(string: "https://github.com/wm1634208243/OpenAirBattery/releases/download/1.6.9/OpenAirBattery-1.6.9-universal.pkg")!,
+                                sha256: digest))))
         for tag in ["v1..0", "v1.7.0-beta.1", "v99999999999999999999999.0.0", "unexpected/tag"] {
             await verifyFailure("rejects invalid stable tag \(tag)", "1.6.8", tag) {
                 ($0 as? ReleaseUpdateChecker.CheckError) == .invalidVersion
@@ -85,13 +126,63 @@ private final class GitHubFixture: URLProtocol {
         await verifyFailure("offline is a check failure", "1.6.8", "offline") {
             ($0 as? URLError)?.code == .notConnectedToInternet
         }
+        await verifyFailure("a release without a PKG cannot be offered", "1.6.8", "missing-package") {
+            ($0 as? ReleaseUpdateChecker.CheckError) == .missingPackage
+        }
+        await verifyFailure("an invalid asset digest is rejected", "1.6.8", "invalid-digest") {
+            ($0 as? ReleaseUpdateChecker.CheckError) == .invalidPackage
+        }
+
+        let temporaryDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
+        let session = makeSession(fixture: "package")
+        defer { session.invalidateAndCancel() }
+        let downloaded = try await ReleasePackageDownloader.download(
+            update.package, version: update.version, session: session,
+            destinationDirectory: temporaryDirectory)
+        let downloadedData = try Data(contentsOf: downloaded)
+        precondition(downloadedData == packageData, "downloaded PKG contents should match")
+        print("PASS package download is saved after SHA-256 verification")
+        let replacedDownload = try await ReleasePackageDownloader.download(
+            update.package, version: update.version, session: session,
+            destinationDirectory: temporaryDirectory)
+        let replacedData = try Data(contentsOf: replacedDownload)
+        precondition(replacedData == packageData, "a repeated verified download should replace the prior installer")
+        print("PASS a verified re-download safely replaces the previous installer")
+
+        let errorSession = makeSession(fixture: "package-http-error")
+        defer { errorSession.invalidateAndCancel() }
+        do {
+            _ = try await ReleasePackageDownloader.download(
+                update.package, version: update.version, session: errorSession,
+                destinationDirectory: temporaryDirectory.appendingPathComponent("http-error", isDirectory: true))
+            preconditionFailure("HTTP error response unexpectedly downloaded")
+        } catch {
+            precondition((error as? ReleasePackageDownloader.DownloadError) == .invalidResponse)
+            print("PASS package download rejects HTTP error responses")
+        }
+
+        let badDirectory = temporaryDirectory.appendingPathComponent("bad", isDirectory: true)
+        do {
+            _ = try await ReleasePackageDownloader.download(
+                ReleaseUpdateChecker.Package(url: update.package.url, sha256: String(repeating: "0", count: 64)),
+                version: update.version, session: session,
+                destinationDirectory: badDirectory)
+            preconditionFailure("checksum mismatch unexpectedly succeeded")
+        } catch {
+            precondition((error as? ReleasePackageDownloader.DownloadError) == .checksumMismatch)
+            precondition(!FileManager.default.fileExists(atPath: badDirectory.appendingPathComponent(
+                "OpenAirBattery-\(update.version)-universal.pkg").path))
+            print("PASS package download rejects a checksum mismatch")
+        }
 
         if CommandLine.arguments.contains("--live") {
             // An opt-in smoke test of the real public endpoint, not a CI dependency.
-            guard case let .updateAvailable(version, page) = try await ReleaseUpdateChecker.check(installedVersion: "0.0.0") else {
+            guard case let .updateAvailable(update) = try await ReleaseUpdateChecker.check(installedVersion: "0.0.0") else {
                 preconditionFailure("Expected a published release newer than 0.0.0")
             }
-            print("PASS GitHub reports \(version) at \(page)")
+            print("PASS GitHub reports \(update.version) at \(update.page) with \(update.package.url)")
         }
     }
 }

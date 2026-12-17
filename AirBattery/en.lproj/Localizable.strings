@@ -20,9 +20,17 @@
 /* Application updates */
 "Update" = "Updates";
 "Check for Updates…" = "Check for Updates…";
-"Updates are downloaded manually from GitHub." = "Updates are downloaded manually from GitHub.";
+"Check for updates to download the latest installer." = "Check for updates to download the latest installer.";
 "Checking for updates…" = "Checking for updates…";
 "No newer release is available." = "No newer release is available.";
 "Version %@ is available." = "Version %@ is available.";
 "Open Release Page" = "Open Release Page";
 "Could not check for updates. Try again later." = "Could not check for updates. Try again later.";
+"Download & Install…" = "Download & Install…";
+"Downloading update…" = "Downloading update…";
+"Downloading version %@…" = "Downloading version %@…";
+"Installer opened for version %@. Follow the prompts to finish." = "Installer opened for version %@. Follow the prompts to finish.";
+"Version %@ was downloaded, but Installer could not be opened." = "Version %@ was downloaded, but Installer could not be opened.";
+"Show Download in Finder" = "Show Download in Finder";
+"Could not download version %@. Check your connection and try again." = "Could not download version %@. Check your connection and try again.";
+"Try Download Again" = "Try Download Again";
