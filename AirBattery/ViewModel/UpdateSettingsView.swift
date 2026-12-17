@@ -1,14 +1,14 @@
 import SwiftUI
 
 struct UpdateSettingsView: View {
-    private enum State {
+    private enum UpdateCheckState {
         case idle
         case checking
         case result(ReleaseUpdateChecker.Outcome)
         case failed
     }
 
-    @State private var state: State = .idle
+    @State private var state: UpdateCheckState = .idle
     private var isChecking: Bool {
         if case .checking = state { return true }
         return false
