@@ -112,35 +112,41 @@ struct mainBatteryView: View {
             }
         }
         .onReceive(dockTimer) { t in refeshPinnedBar() }
-        .onReceive(mainTimer) { t in
-            if item.hasBattery {
-                InternalBattery.status = getPowerState()
-                let width = statusBarItem.button?.frame.size.width
-                if intBattOnStatusBar {
-                    if test_debug {
-                        InternalBattery.status = iBattery(hasBattery: test_hasib, isCharging: !test_full, isCharged: false, acPowered: test_ac, timeLeft: "", batteryLevel: test_iblevel)
-                    }
-                    item = InternalBattery.status
-                    if batteryPercent != "outside" {
-                        if width != 42 { setStatusBar(width: 42) }
-                    } else {
-                        if item.batteryLevel > hideLevel {
-                            if width != 42 { setStatusBar(width: 42) }
-                        } else {
-                            if width != 76 { setStatusBar(width: 76) }
-                        }
-                    }
-                } else {
-                    if width != 28 { setStatusBar(width: 28) }
-                }
-            } else {
-                if test_debug {
-                    let width = statusBarItem.button?.frame.size.width
-                    if width != 28 { setStatusBar(width: 28) }
-                    InternalBattery.status = iBattery(hasBattery: test_hasib, isCharging: !test_full, isCharged: false, acPowered: test_ac, timeLeft: "", batteryLevel: test_iblevel)
-                    item = InternalBattery.status
-                }
-            }
+        .onAppear { refreshBatteryView() }
+        .onReceive(NotificationCenter.default.publisher(for: .internalBatteryStatusDidChange)) { _ in
+            refreshBatteryView()
+        }
+        .onChange(of: intBattOnStatusBar) { _ in refreshBatteryView() }
+        .onChange(of: batteryPercent) { _ in refreshBatteryView() }
+        .onChange(of: hideLevel) { _ in refreshBatteryView() }
+        .onChange(of: test_debug) { _ in refreshBatteryView() }
+        .onChange(of: test_hasib) { _ in refreshBatteryView() }
+        .onChange(of: test_full) { _ in refreshBatteryView() }
+        .onChange(of: test_ac) { _ in refreshBatteryView() }
+        .onChange(of: test_iblevel) { _ in refreshBatteryView() }
+    }
+
+    private func refreshBatteryView() {
+        if test_debug {
+            InternalBattery.status = iBattery(hasBattery: test_hasib,
+                                              isCharging: !test_full,
+                                              isCharged: false,
+                                              acPowered: test_ac,
+                                              timeLeft: "",
+                                              batteryLevel: test_iblevel)
+        }
+        item = InternalBattery.status
+
+        let width = statusBarItem.button?.frame.size.width
+        guard item.hasBattery, intBattOnStatusBar else {
+            if width != 28 { setStatusBar(width: 28) }
+            return
+        }
+
+        if batteryPercent != "outside" || item.batteryLevel > hideLevel {
+            if width != 42 { setStatusBar(width: 42) }
+        } else if width != 76 {
+            setStatusBar(width: 76)
         }
     }
 }

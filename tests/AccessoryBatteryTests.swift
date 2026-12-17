@@ -78,6 +78,15 @@ check(BLEScanPolling.interval(menuIsOpen: false, hasConnectedMouse: true) == 15,
       "a connected BLE mouse keeps a faster background refresh")
 check(BLEScanPolling.interval(menuIsOpen: true, hasConnectedMouse: true) == 9,
       "a connected BLE mouse refreshes faster while the menu is open")
+check(IDeviceScanPolling.shouldScan(lastScan: nil, now: 100), "iDevice scan runs on first request")
+check(!IDeviceScanPolling.shouldScan(lastScan: 100, now: 159), "iDevice scans are throttled within one minute")
+check(IDeviceScanPolling.shouldScan(lastScan: 100, now: 160), "iDevice scan runs after one minute")
+check(PowerSourceRefreshPolicy.trailingRefreshDelay(lastRefresh: 10, now: 10.5) == 1.5,
+      "power notifications within the throttle window schedule a trailing refresh")
+check(PowerSourceRefreshPolicy.trailingRefreshDelay(lastRefresh: 10, now: 12) == nil,
+      "power notifications after the throttle window refresh immediately")
+check(PowerSourceRefreshPolicy.fallbackInterval == 60,
+      "power source polling retains a one-minute fallback")
 check(BackgroundWorkPolicy.shouldPause(isScreenLocked: true, isDisplayAsleep: false),
       "screen lock pauses background battery work")
 check(BackgroundWorkPolicy.shouldPause(isScreenLocked: false, isDisplayAsleep: true),

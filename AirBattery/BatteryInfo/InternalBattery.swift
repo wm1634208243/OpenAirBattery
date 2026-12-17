@@ -8,6 +8,94 @@
 import Foundation
 import IOKit.ps
 
+extension Notification.Name {
+    static let internalBatteryStatusDidChange = Notification.Name("OpenAirBattery.internalBatteryStatusDidChange")
+}
+
+private let internalBatteryPowerSourceCallback: IOPowerSourceCallbackType = { context in
+    guard let context else { return }
+    let monitor = Unmanaged<InternalBatteryMonitor>.fromOpaque(context).takeUnretainedValue()
+    DispatchQueue.main.async { monitor.powerSourceDidChange() }
+}
+
+final class InternalBatteryMonitor {
+    static let shared = InternalBatteryMonitor()
+    private var runLoopSource: CFRunLoopSource?
+    private var fallbackTimer: DispatchSourceTimer?
+    private var pendingEventRefresh: DispatchWorkItem?
+    private var isPaused = true
+    private var lastEventRefresh: TimeInterval = 0
+
+    func start() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.start() }
+            return
+        }
+        isPaused = false
+        if runLoopSource == nil {
+            let context = Unmanaged.passUnretained(self).toOpaque()
+            if let source = IOPSNotificationCreateRunLoopSource(internalBatteryPowerSourceCallback, context)?.takeRetainedValue() {
+                runLoopSource = source
+                CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+            }
+        }
+        if fallbackTimer == nil {
+            let timer = DispatchSource.makeTimerSource(queue: .main)
+            timer.setEventHandler { [weak self] in self?.refreshStatus(force: true) }
+            timer.schedule(deadline: .now() + PowerSourceRefreshPolicy.fallbackInterval,
+                           repeating: PowerSourceRefreshPolicy.fallbackInterval,
+                           leeway: .seconds(10))
+            timer.resume()
+            fallbackTimer = timer
+        }
+        refreshStatus(force: true)
+    }
+
+    func pause() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.pause() }
+            return
+        }
+        isPaused = true
+        pendingEventRefresh?.cancel()
+        pendingEventRefresh = nil
+        fallbackTimer?.cancel()
+        fallbackTimer = nil
+        if let source = runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+            runLoopSource = nil
+        }
+    }
+
+    func resume() { start() }
+
+    fileprivate func powerSourceDidChange() {
+        refreshStatus(force: false)
+    }
+
+    private func refreshStatus(force: Bool) {
+        guard !isPaused else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if !force,
+           let delay = PowerSourceRefreshPolicy.trailingRefreshDelay(lastRefresh: lastEventRefresh, now: now) {
+            guard pendingEventRefresh == nil else { return }
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.pendingEventRefresh = nil
+                self.refreshStatus(force: true)
+            }
+            pendingEventRefresh = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+            return
+        }
+        pendingEventRefresh?.cancel()
+        pendingEventRefresh = nil
+        lastEventRefresh = now
+        InternalBattery.status = getPowerState()
+        NotificationCenter.default.post(name: .internalBatteryStatusDidChange, object: nil)
+    }
+}
+
 struct iBattery {
     var hasBattery: Bool
     var isCharging: Bool

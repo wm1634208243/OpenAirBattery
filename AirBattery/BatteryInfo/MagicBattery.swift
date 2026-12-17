@@ -14,6 +14,7 @@ class SPBluetoothDataModel {
     private let lock = NSLock()
     private let refreshQueue = DispatchQueue(label: "OpenAirBattery.system-bluetooth-refresh", qos: .utility)
     private var storedData: String = "{}"
+    private var refreshPending = false
     // system_profiler 的结果会被后台定时器刷新，读取方在其它线程，读写都经过 lock
     var data: String {
         get { lock.lock(); defer { lock.unlock() }; return storedData }
@@ -21,7 +22,22 @@ class SPBluetoothDataModel {
     }
     
     func refeshData(completion: @escaping (String) -> Void, error: (() -> Void)? = nil) {
+        lock.lock()
+        if refreshPending {
+            let snapshot = storedData
+            lock.unlock()
+            if snapshot != "{}" { completion(snapshot) } else { error?() }
+            return
+        }
+        refreshPending = true
+        lock.unlock()
+
         refreshQueue.async {
+            defer {
+                self.lock.lock()
+                self.refreshPending = false
+                self.lock.unlock()
+            }
             if let result = process(path: "/usr/sbin/system_profiler", arguments: ["SPBluetoothDataType", "-json"]) {
                 self.data = result
                 completion(result)

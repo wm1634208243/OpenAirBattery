@@ -22,10 +22,13 @@ var dockWindow = AutoHideWindow()
 var menuPopover = NSPopover()
 let compactPopoverWidth: CGFloat = 328
 var bluetoothSnapshotTimer: DispatchSourceTimer?
+var iDeviceScanTimer: DispatchSourceTimer?
 var isScreenLocked = false
 var isDisplayAsleep = false
 var isMenuPopoverOpen = false
 var isBackgroundWorkPaused = false
+private let bluetoothSnapshotLock = NSLock()
+private var isRefreshingBluetoothSnapshot = false
 
 // 固定在菜单栏上的设备图标
 func deviceStatusBarIcon(_ device: Device) -> NSImage {
@@ -75,6 +78,27 @@ func startBluetoothSnapshotTimer(menuIsOpen: Bool) {
     timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .seconds(2))
 }
 
+func configureIDeviceScanTimer(scanImmediately: Bool = false) {
+    guard !isBackgroundWorkPaused, (ud.object(forKey: "readIDevice") as? Bool ?? true) else {
+        iDeviceScanTimer?.cancel()
+        iDeviceScanTimer = nil
+        return
+    }
+
+    if iDeviceScanTimer == nil {
+        let queue = DispatchQueue(label: "com.wm1634208243.OpenAirBattery.iDeviceScan", qos: .utility)
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.setEventHandler { IDeviceBattery.shared.scanDevices() }
+        timer.schedule(deadline: .now() + IDeviceScanPolling.minimumInterval,
+                       repeating: IDeviceScanPolling.minimumInterval,
+                       leeway: .seconds(10))
+        timer.resume()
+        iDeviceScanTimer = timer
+    }
+
+    if scanImmediately { IDeviceBattery.shared.scanDevices(force: true) }
+}
+
 func setBluetoothSnapshotMenuIsOpen(_ isOpen: Bool) {
     isMenuPopoverOpen = isOpen
     guard !isBackgroundWorkPaused else { return }
@@ -85,14 +109,31 @@ func setBluetoothSnapshotMenuIsOpen(_ isOpen: Bool) {
 
 func refreshBluetoothSnapshot() {
     guard !isBackgroundWorkPaused else { return }
+    bluetoothSnapshotLock.lock()
+    guard !isRefreshingBluetoothSnapshot else {
+        bluetoothSnapshotLock.unlock()
+        return
+    }
+    isRefreshingBluetoothSnapshot = true
+    bluetoothSnapshotLock.unlock()
+
     // 附件电源读取独立执行，profiler 失败时仍能刷新耳机和鼠标。
     MagicBattery.shared.getAccessoryPowerSources()
     AirBatteryModel.writeData()
     SPBluetoothDataModel.shared.refeshData { _ in
+        defer {
+            bluetoothSnapshotLock.lock()
+            isRefreshingBluetoothSnapshot = false
+            bluetoothSnapshotLock.unlock()
+        }
         guard !isBackgroundWorkPaused else { return }
         MagicBattery.shared.getAirpods()
         MagicBattery.shared.getOtherBTBattery(readAccessories: false)
         AirBatteryModel.writeData()
+    } error: {
+        bluetoothSnapshotLock.lock()
+        isRefreshingBluetoothSnapshot = false
+        bluetoothSnapshotLock.unlock()
     }
 }
 
@@ -103,8 +144,11 @@ func stopBackgroundPolling() {
     liveBatteryTimer = nil
     bluetoothSnapshotTimer?.cancel()
     bluetoothSnapshotTimer = nil
+    iDeviceScanTimer?.cancel()
+    iDeviceScanTimer = nil
     bleBattery.pauseScanning()
     btdBattery.pauseScanning()
+    InternalBatteryMonitor.shared.pause()
 }
 
 func resumeBackgroundPolling() {
@@ -112,8 +156,10 @@ func resumeBackgroundPolling() {
     isBackgroundWorkPaused = false
     startLiveBatteryTimer(menuIsOpen: isMenuPopoverOpen)
     startBluetoothSnapshotTimer(menuIsOpen: isMenuPopoverOpen)
+    configureIDeviceScanTimer(scanImmediately: true)
     bleBattery.resumeScanning(menuIsOpen: isMenuPopoverOpen)
     btdBattery.resumeScanning()
+    InternalBatteryMonitor.shared.resume()
     refreshBluetoothSnapshot()
     DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
         guard !isBackgroundWorkPaused, ud.bool(forKey: "readBTHID") else { return }
@@ -347,7 +393,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDel
         print("⚙️ Launch OpenAirBattery at login = \(launchAtLogin)")
         print("⚙️ Icon mode = \(showOn)")
         if ncGroupID != "" { if nearCast { netcastService.resume() } }
-        if let result = process(path: "/usr/sbin/system_profiler", arguments: ["SPBluetoothDataType", "-json"]) { SPBluetoothDataModel.shared.data = result }
+        // 异步初始化蓝牙快照，避免 system_profiler 阻塞启动，同时在结果返回后刷新设备列表。
+        refreshBluetoothSnapshot()
         
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
             if let error = error { print("⚠️ Notification authorization denied: \(error.localizedDescription)") }
@@ -358,6 +405,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDel
         btdBattery.startScan()
         MagicBattery.shared.startScan()
         IDeviceBattery.shared.startScan()
+        configureIDeviceScanTimer()
         startLiveBatteryTimer(menuIsOpen: false)
         startBluetoothSnapshotTimer(menuIsOpen: false)
         
@@ -396,6 +444,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDel
     }
     
     func applicationDidFinishLaunching(_ aNotification: Notification) {
+        InternalBatteryMonitor.shared.start()
         let opts: ProcessInfo.ActivityOptions = [.automaticTerminationDisabled, .suddenTerminationDisabled]
         keepAliveActivity = ProcessInfo.processInfo.beginActivity(options: opts, reason: "OpenAirBattery menu bar monitoring")
 

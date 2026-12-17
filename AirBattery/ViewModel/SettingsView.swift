@@ -140,6 +140,9 @@ struct NearbilityView: View {
         SForm {
             SGroupBox(label: "Scanner") {
                 SToggle("Discover iOS devices via Network", isOn: $readIDevice, tips: "Scan your iPhone / iPad / Apple Watch / VisionPro and other iDevices in your local network.")
+                    .onChange(of: readIDevice) { enabled in
+                        configureIDeviceScanTimer(scanImmediately: enabled)
+                    }
                 Divider().opacity(0.5)
                 SToggle("Discover iOS devices via Bluetooth", isOn: $ideviceOverBLE, tips: "Scan your iPhone and iPad (Cellular) via Bluetooth.")
                 Divider().opacity(0.5)

@@ -14,6 +14,8 @@ class BTDBattery {
     static var allDevices = [String]()
     @AppStorage("readBTHID") var readBTHID = true
     private var isScanningPaused = false
+    private let scanLock = NSLock()
+    private var scanInProgress = false
     
     func startScan() {
         isScanningPaused = false
@@ -43,9 +45,23 @@ class BTDBattery {
     }
     
     @objc func scanDevices(longScan: Bool = false) {
+        scanLock.lock()
+        guard !scanInProgress, readBTHID, !isScanningPaused, !isBackgroundWorkPaused else {
+            scanLock.unlock()
+            return
+        }
+        scanInProgress = true
+        scanLock.unlock()
+
         Thread.detachNewThread {
-            if self.readBTHID && !self.isScanningPaused {
+            defer {
+                self.scanLock.lock()
+                self.scanInProgress = false
+                self.scanLock.unlock()
+            }
+            if self.readBTHID && !self.isScanningPaused && !isBackgroundWorkPaused {
                 if longScan { BTDBattery.getOtherDevice(last: "2h", timeout: 25) }
+                guard !self.isScanningPaused, !isBackgroundWorkPaused else { return }
                 let connects = BTDBattery.getConnected()
                 let names = BTDBattery.allDevices.filter({ connects.contains($0) })
                 for name in names {

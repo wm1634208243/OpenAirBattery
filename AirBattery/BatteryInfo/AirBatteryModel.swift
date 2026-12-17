@@ -177,6 +177,25 @@ enum BLEScanPolling {
     }
 }
 
+enum IDeviceScanPolling {
+    static let minimumInterval: TimeInterval = 60
+
+    static func shouldScan(lastScan: TimeInterval?, now: TimeInterval) -> Bool {
+        guard let lastScan else { return true }
+        return now - lastScan >= minimumInterval
+    }
+}
+
+enum PowerSourceRefreshPolicy {
+    static let eventThrottle: TimeInterval = 2
+    static let fallbackInterval: TimeInterval = 60
+
+    static func trailingRefreshDelay(lastRefresh: TimeInterval, now: TimeInterval) -> TimeInterval? {
+        let delay = eventThrottle - max(0, now - lastRefresh)
+        return delay > 0 ? delay : nil
+    }
+}
+
 enum BackgroundWorkPolicy {
     static func shouldPause(isScreenLocked: Bool, isDisplayAsleep: Bool) -> Bool {
         isScreenLocked || isDisplayAsleep
