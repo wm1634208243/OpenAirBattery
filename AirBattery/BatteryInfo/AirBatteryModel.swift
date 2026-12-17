@@ -154,6 +154,35 @@ enum BluetoothSnapshotPolling {
     }
 }
 
+enum LiveBatteryPolling {
+    static let backgroundInterval: TimeInterval = 15
+    static let menuInterval: TimeInterval = 1
+
+    static func interval(menuIsOpen: Bool) -> TimeInterval {
+        menuIsOpen ? menuInterval : backgroundInterval
+    }
+}
+
+enum BLEScanPolling {
+    static let backgroundInterval: TimeInterval = 120
+    static let menuInterval: TimeInterval = 30
+    static let connectedMouseBackgroundInterval: TimeInterval = 15
+    static let connectedMouseMenuInterval: TimeInterval = 9
+
+    static func interval(menuIsOpen: Bool, hasConnectedMouse: Bool) -> TimeInterval {
+        if hasConnectedMouse {
+            return menuIsOpen ? connectedMouseMenuInterval : connectedMouseBackgroundInterval
+        }
+        return menuIsOpen ? menuInterval : backgroundInterval
+    }
+}
+
+enum BackgroundWorkPolicy {
+    static func shouldPause(isScreenLocked: Bool, isDisplayAsleep: Bool) -> Bool {
+        isScreenLocked || isDisplayAsleep
+    }
+}
+
 struct AccessoryHeadphoneState {
     private var managedNames: Set<String> = []
     private var reportedDevices: [Device] = []

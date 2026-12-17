@@ -13,17 +13,38 @@ class BTDBattery {
     var scanTimer: Timer?
     static var allDevices = [String]()
     @AppStorage("readBTHID") var readBTHID = true
+    private var isScanningPaused = false
     
     func startScan() {
-        let interval = TimeInterval(59 * updateInterval)
-        scanTimer = Timer.scheduledTimer(timeInterval: interval, target: self, selector: #selector(scanDevices), userInfo: nil, repeats: true)
+        isScanningPaused = false
+        configureScanTimer()
         print("ℹ️ Start scanning Bluetooth HID devices...")
         scanDevices(longScan: true)
+    }
+
+    private func configureScanTimer() {
+        guard !isScanningPaused else { return }
+        scanTimer?.invalidate()
+        let interval = TimeInterval(59 * updateInterval)
+        scanTimer = Timer.scheduledTimer(timeInterval: interval, target: self, selector: #selector(scanDevices), userInfo: nil, repeats: true)
+    }
+
+    func pauseScanning() {
+        isScanningPaused = true
+        scanTimer?.invalidate()
+        scanTimer = nil
+    }
+
+    func resumeScanning() {
+        guard isScanningPaused else { return }
+        isScanningPaused = false
+        configureScanTimer()
+        scanDevices()
     }
     
     @objc func scanDevices(longScan: Bool = false) {
         Thread.detachNewThread {
-            if self.readBTHID {
+            if self.readBTHID && !self.isScanningPaused {
                 if longScan { BTDBattery.getOtherDevice(last: "2h", timeout: 25) }
                 let connects = BTDBattery.getConnected()
                 let names = BTDBattery.allDevices.filter({ connects.contains($0) })

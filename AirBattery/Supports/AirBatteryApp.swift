@@ -22,6 +22,10 @@ var dockWindow = AutoHideWindow()
 var menuPopover = NSPopover()
 let compactPopoverWidth: CGFloat = 328
 var bluetoothSnapshotTimer: DispatchSourceTimer?
+var isScreenLocked = false
+var isDisplayAsleep = false
+var isMenuPopoverOpen = false
+var isBackgroundWorkPaused = false
 
 // 固定在菜单栏上的设备图标
 func deviceStatusBarIcon(_ device: Device) -> NSImage {
@@ -34,43 +38,96 @@ func deviceStatusBarIcon(_ device: Device) -> NSImage {
 }
 
 
-// 每秒读取一次键盘、鼠标等设备的电量；读取本身只需几毫秒，串行执行避免重叠
+// 菜单打开时快速读取，关闭时降低频率；锁屏或屏幕休眠时完全停止。
 var liveBatteryTimer: DispatchSourceTimer?
 
-func startLiveBatteryTimer() {
-    guard liveBatteryTimer == nil else { return }
-    let queue = DispatchQueue(label: "com.wm1634208243.OpenAirBattery.liveBattery", qos: .utility)
-    let timer = DispatchSource.makeTimerSource(queue: queue)
-    timer.schedule(deadline: .now() + 1, repeating: 1.0)
-    timer.setEventHandler { MagicBattery.shared.readLiveBatteries() }
-    timer.resume()
-    liveBatteryTimer = timer
+func startLiveBatteryTimer(menuIsOpen: Bool) {
+    guard !isBackgroundWorkPaused else { return }
+    let timer: DispatchSourceTimer
+    if let existing = liveBatteryTimer {
+        timer = existing
+    } else {
+        let queue = DispatchQueue(label: "com.wm1634208243.OpenAirBattery.liveBattery", qos: .utility)
+        let created = DispatchSource.makeTimerSource(queue: queue)
+        created.setEventHandler { MagicBattery.shared.readLiveBatteries() }
+        created.resume()
+        liveBatteryTimer = created
+        timer = created
+    }
+    let interval = LiveBatteryPolling.interval(menuIsOpen: menuIsOpen)
+    timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .seconds(1))
 }
 
-func startBluetoothSnapshotTimer() {
-    guard bluetoothSnapshotTimer == nil else { return }
-    let queue = DispatchQueue(label: "com.wm1634208243.OpenAirBattery.bluetoothSnapshot", qos: .utility)
-    let timer = DispatchSource.makeTimerSource(queue: queue)
-    timer.schedule(deadline: .now() + BluetoothSnapshotPolling.interval(menuIsOpen: false),
-                   repeating: BluetoothSnapshotPolling.interval(menuIsOpen: false), leeway: .seconds(2))
-    timer.setEventHandler { refreshBluetoothSnapshot() }
-    timer.resume()
-    bluetoothSnapshotTimer = timer
+func startBluetoothSnapshotTimer(menuIsOpen: Bool) {
+    guard !isBackgroundWorkPaused else { return }
+    let timer: DispatchSourceTimer
+    if let existing = bluetoothSnapshotTimer {
+        timer = existing
+    } else {
+        let queue = DispatchQueue(label: "com.wm1634208243.OpenAirBattery.bluetoothSnapshot", qos: .utility)
+        let created = DispatchSource.makeTimerSource(queue: queue)
+        created.setEventHandler { refreshBluetoothSnapshot() }
+        created.resume()
+        bluetoothSnapshotTimer = created
+        timer = created
+    }
+    let interval = BluetoothSnapshotPolling.interval(menuIsOpen: menuIsOpen)
+    timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .seconds(2))
 }
 
 func setBluetoothSnapshotMenuIsOpen(_ isOpen: Bool) {
-    let interval = BluetoothSnapshotPolling.interval(menuIsOpen: isOpen)
-    bluetoothSnapshotTimer?.schedule(deadline: .now() + interval, repeating: interval, leeway: .seconds(2))
+    isMenuPopoverOpen = isOpen
+    guard !isBackgroundWorkPaused else { return }
+    startLiveBatteryTimer(menuIsOpen: isOpen)
+    startBluetoothSnapshotTimer(menuIsOpen: isOpen)
+    bleBattery.configureScanning(menuIsOpen: isOpen, scanImmediately: isOpen)
 }
 
 func refreshBluetoothSnapshot() {
+    guard !isBackgroundWorkPaused else { return }
     // 附件电源读取独立执行，profiler 失败时仍能刷新耳机和鼠标。
     MagicBattery.shared.getAccessoryPowerSources()
     AirBatteryModel.writeData()
     SPBluetoothDataModel.shared.refeshData { _ in
+        guard !isBackgroundWorkPaused else { return }
         MagicBattery.shared.getAirpods()
         MagicBattery.shared.getOtherBTBattery(readAccessories: false)
         AirBatteryModel.writeData()
+    }
+}
+
+func stopBackgroundPolling() {
+    guard !isBackgroundWorkPaused else { return }
+    isBackgroundWorkPaused = true
+    liveBatteryTimer?.cancel()
+    liveBatteryTimer = nil
+    bluetoothSnapshotTimer?.cancel()
+    bluetoothSnapshotTimer = nil
+    bleBattery.pauseScanning()
+    btdBattery.pauseScanning()
+}
+
+func resumeBackgroundPolling() {
+    guard isBackgroundWorkPaused else { return }
+    isBackgroundWorkPaused = false
+    startLiveBatteryTimer(menuIsOpen: isMenuPopoverOpen)
+    startBluetoothSnapshotTimer(menuIsOpen: isMenuPopoverOpen)
+    bleBattery.resumeScanning(menuIsOpen: isMenuPopoverOpen)
+    btdBattery.resumeScanning()
+    refreshBluetoothSnapshot()
+    DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+        guard !isBackgroundWorkPaused, ud.bool(forKey: "readBTHID") else { return }
+        LogReader.shared.run(.wake)
+    }
+}
+
+func updateBackgroundPollingState() {
+    let shouldPause = BackgroundWorkPolicy.shouldPause(isScreenLocked: isScreenLocked,
+                                                       isDisplayAsleep: isDisplayAsleep)
+    if shouldPause {
+        stopBackgroundPolling()
+    } else {
+        resumeBackgroundPolling()
     }
 }
 let bleBattery = BLEBattery()
@@ -271,7 +328,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDel
         }
         
         startTime = Date()
-        nc.addObserver(self, selector: #selector(onDisplayWake), name: NSWorkspace.screensDidWakeNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(onDisplayWake(_:)),
+                                                          name: NSWorkspace.screensDidWakeNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(onDisplaySleep(_:)),
+                                                          name: NSWorkspace.screensDidSleepNotification, object: nil)
+        let distributedCenter = DistributedNotificationCenter.default()
+        distributedCenter.addObserver(self, selector: #selector(onScreenLocked(_:)),
+                                      name: Notification.Name("com.apple.screenIsLocked"), object: nil)
+        distributedCenter.addObserver(self, selector: #selector(onScreenUnlocked(_:)),
+                                      name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
         IOBluetoothDevice.register(forConnectNotifications: self, selector: #selector(deviceIsConnected(notification:fromDevice:)))
         if let devices = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] {
             for device in devices where device.isConnected() { registerDisconnectNotification(for: device) }
@@ -293,8 +358,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDel
         btdBattery.startScan()
         MagicBattery.shared.startScan()
         IDeviceBattery.shared.startScan()
-        startLiveBatteryTimer()
-        startBluetoothSnapshotTimer()
+        startLiveBatteryTimer(menuIsOpen: false)
+        startBluetoothSnapshotTimer(menuIsOpen: false)
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             AirBatteryModel.writeData()
@@ -360,6 +425,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDel
     func applicationWillTerminate(_ notification: Notification) {
         if let act = keepAliveActivity { ProcessInfo.processInfo.endActivity(act) }
 
+        DistributedNotificationCenter.default().removeObserver(self)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+
         _ = process(path: "/usr/bin/killall", arguments: ["idevicesyslog"])
     }
     
@@ -369,11 +437,31 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDel
         completionHandler([.banner, .list, .sound])
     }
     
-    @objc func onDisplayWake() {
-        if readBTHID {
-            DispatchQueue.global().asyncAfter(deadline: .now() + 10) {
-                LogReader.shared.run(.wake)
-            }
+    @objc func onDisplayWake(_ notification: Notification) {
+        DispatchQueue.main.async {
+            isDisplayAsleep = false
+            updateBackgroundPollingState()
+        }
+    }
+
+    @objc func onDisplaySleep(_ notification: Notification) {
+        DispatchQueue.main.async {
+            isDisplayAsleep = true
+            updateBackgroundPollingState()
+        }
+    }
+
+    @objc func onScreenLocked(_ notification: Notification) {
+        DispatchQueue.main.async {
+            isScreenLocked = true
+            updateBackgroundPollingState()
+        }
+    }
+
+    @objc func onScreenUnlocked(_ notification: Notification) {
+        DispatchQueue.main.async {
+            isScreenLocked = false
+            updateBackgroundPollingState()
         }
     }
     

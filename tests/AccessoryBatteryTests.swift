@@ -66,6 +66,24 @@ check(BluetoothSnapshotPolling.interval(menuIsOpen: false) == 60,
       "background Bluetooth snapshots use a one-minute interval")
 check(BluetoothSnapshotPolling.interval(menuIsOpen: true) == 15,
       "menu-open Bluetooth snapshots use a responsive 15-second interval")
+check(LiveBatteryPolling.interval(menuIsOpen: false) == 15,
+      "background live-battery reads are throttled to 15 seconds")
+check(LiveBatteryPolling.interval(menuIsOpen: true) == 1,
+      "menu-open live-battery reads remain responsive at one second")
+check(BLEScanPolling.interval(menuIsOpen: false, hasConnectedMouse: false) == 120,
+      "background BLE discovery sleeps between two-minute scan windows")
+check(BLEScanPolling.interval(menuIsOpen: true, hasConnectedMouse: false) == 30,
+      "menu-open BLE discovery uses a 30-second scan interval")
+check(BLEScanPolling.interval(menuIsOpen: false, hasConnectedMouse: true) == 15,
+      "a connected BLE mouse keeps a faster background refresh")
+check(BLEScanPolling.interval(menuIsOpen: true, hasConnectedMouse: true) == 9,
+      "a connected BLE mouse refreshes faster while the menu is open")
+check(BackgroundWorkPolicy.shouldPause(isScreenLocked: true, isDisplayAsleep: false),
+      "screen lock pauses background battery work")
+check(BackgroundWorkPolicy.shouldPause(isScreenLocked: false, isDisplayAsleep: true),
+      "display sleep pauses background battery work")
+check(!BackgroundWorkPolicy.shouldPause(isScreenLocked: false, isDisplayAsleep: false),
+      "background battery work resumes only when unlocked and awake")
 
 let left = device("Test AirPods 🄻", type: "ap_pod_left", level: 61)
 let right = device("Test AirPods 🅁", type: "ap_pod_right")
