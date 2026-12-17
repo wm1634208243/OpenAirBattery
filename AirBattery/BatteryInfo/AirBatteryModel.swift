@@ -202,6 +202,12 @@ enum BackgroundWorkPolicy {
     }
 }
 
+enum BatteryFeaturePolicy {
+    static func shouldScanBLE(readBTDevice: Bool, readBLEDevice: Bool, ideviceOverBLE: Bool) -> Bool {
+        readBTDevice || readBLEDevice || ideviceOverBLE
+    }
+}
+
 struct AccessoryHeadphoneState {
     private var managedNames: Set<String> = []
     private var reportedDevices: [Device] = []

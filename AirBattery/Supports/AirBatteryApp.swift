@@ -30,6 +30,10 @@ var isBackgroundWorkPaused = false
 private let bluetoothSnapshotLock = NSLock()
 private var isRefreshingBluetoothSnapshot = false
 
+func isAccessoryBatteryReadingEnabled() -> Bool {
+    ud.object(forKey: "readBTDevice") as? Bool ?? true
+}
+
 // 固定在菜单栏上的设备图标
 func deviceStatusBarIcon(_ device: Device) -> NSImage {
     if let symbol = deviceSymbolName(device),
@@ -45,7 +49,7 @@ func deviceStatusBarIcon(_ device: Device) -> NSImage {
 var liveBatteryTimer: DispatchSourceTimer?
 
 func startLiveBatteryTimer(menuIsOpen: Bool) {
-    guard !isBackgroundWorkPaused else { return }
+    guard !isBackgroundWorkPaused, isAccessoryBatteryReadingEnabled() else { return }
     let timer: DispatchSourceTimer
     if let existing = liveBatteryTimer {
         timer = existing
@@ -62,7 +66,7 @@ func startLiveBatteryTimer(menuIsOpen: Bool) {
 }
 
 func startBluetoothSnapshotTimer(menuIsOpen: Bool) {
-    guard !isBackgroundWorkPaused else { return }
+    guard !isBackgroundWorkPaused, isAccessoryBatteryReadingEnabled() else { return }
     let timer: DispatchSourceTimer
     if let existing = bluetoothSnapshotTimer {
         timer = existing
@@ -102,13 +106,27 @@ func configureIDeviceScanTimer(scanImmediately: Bool = false) {
 func setBluetoothSnapshotMenuIsOpen(_ isOpen: Bool) {
     isMenuPopoverOpen = isOpen
     guard !isBackgroundWorkPaused else { return }
-    startLiveBatteryTimer(menuIsOpen: isOpen)
-    startBluetoothSnapshotTimer(menuIsOpen: isOpen)
+    updateBluetoothFeaturePolling()
     bleBattery.configureScanning(menuIsOpen: isOpen, scanImmediately: isOpen)
 }
 
-func refreshBluetoothSnapshot() {
+func updateBluetoothFeaturePolling() {
     guard !isBackgroundWorkPaused else { return }
+    if isAccessoryBatteryReadingEnabled() {
+        startLiveBatteryTimer(menuIsOpen: isMenuPopoverOpen)
+        startBluetoothSnapshotTimer(menuIsOpen: isMenuPopoverOpen)
+    } else {
+        liveBatteryTimer?.cancel()
+        liveBatteryTimer = nil
+        bluetoothSnapshotTimer?.cancel()
+        bluetoothSnapshotTimer = nil
+    }
+    bleBattery.updateFeatureState(menuIsOpen: isMenuPopoverOpen)
+    btdBattery.updateFeatureState()
+}
+
+func refreshBluetoothSnapshot() {
+    guard !isBackgroundWorkPaused, isAccessoryBatteryReadingEnabled() else { return }
     bluetoothSnapshotLock.lock()
     guard !isRefreshingBluetoothSnapshot else {
         bluetoothSnapshotLock.unlock()
@@ -154,8 +172,7 @@ func stopBackgroundPolling() {
 func resumeBackgroundPolling() {
     guard isBackgroundWorkPaused else { return }
     isBackgroundWorkPaused = false
-    startLiveBatteryTimer(menuIsOpen: isMenuPopoverOpen)
-    startBluetoothSnapshotTimer(menuIsOpen: isMenuPopoverOpen)
+    updateBluetoothFeaturePolling()
     configureIDeviceScanTimer(scanImmediately: true)
     bleBattery.resumeScanning(menuIsOpen: isMenuPopoverOpen)
     btdBattery.resumeScanning()

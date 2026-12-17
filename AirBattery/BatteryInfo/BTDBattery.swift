@@ -19,13 +19,22 @@ class BTDBattery {
     
     func startScan() {
         isScanningPaused = false
+        guard readBTHID else {
+            scanTimer?.invalidate()
+            scanTimer = nil
+            return
+        }
         configureScanTimer()
         print("ℹ️ Start scanning Bluetooth HID devices...")
         scanDevices(longScan: true)
     }
 
     private func configureScanTimer() {
-        guard !isScanningPaused else { return }
+        guard !isScanningPaused, readBTHID else {
+            scanTimer?.invalidate()
+            scanTimer = nil
+            return
+        }
         scanTimer?.invalidate()
         let interval = TimeInterval(59 * updateInterval)
         scanTimer = Timer.scheduledTimer(timeInterval: interval, target: self, selector: #selector(scanDevices), userInfo: nil, repeats: true)
@@ -40,8 +49,20 @@ class BTDBattery {
     func resumeScanning() {
         guard isScanningPaused else { return }
         isScanningPaused = false
+        guard readBTHID else { return }
         configureScanTimer()
         scanDevices()
+    }
+
+    func updateFeatureState() {
+        guard !isBackgroundWorkPaused else { return }
+        if readBTHID {
+            if isScanningPaused { resumeScanning() }
+            else { configureScanTimer(); scanDevices() }
+        } else {
+            scanTimer?.invalidate()
+            scanTimer = nil
+        }
     }
     
     @objc func scanDevices(longScan: Bool = false) {

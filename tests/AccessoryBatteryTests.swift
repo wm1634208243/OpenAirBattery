@@ -93,6 +93,14 @@ check(BackgroundWorkPolicy.shouldPause(isScreenLocked: false, isDisplayAsleep: t
       "display sleep pauses background battery work")
 check(!BackgroundWorkPolicy.shouldPause(isScreenLocked: false, isDisplayAsleep: false),
       "background battery work resumes only when unlocked and awake")
+check(!BatteryFeaturePolicy.shouldScanBLE(readBTDevice: false, readBLEDevice: false, ideviceOverBLE: false),
+      "BLE scanning is disabled when all BLE-backed features are off")
+check(BatteryFeaturePolicy.shouldScanBLE(readBTDevice: true, readBLEDevice: false, ideviceOverBLE: false),
+      "Bluetooth accessory discovery keeps BLE scanning enabled")
+check(BatteryFeaturePolicy.shouldScanBLE(readBTDevice: false, readBLEDevice: true, ideviceOverBLE: false),
+      "generic BLE discovery independently enables BLE scanning")
+check(BatteryFeaturePolicy.shouldScanBLE(readBTDevice: false, readBLEDevice: false, ideviceOverBLE: true),
+      "iDevice BLE discovery independently enables BLE scanning")
 
 let left = device("Test AirPods 🄻", type: "ap_pod_left", level: 61)
 let right = device("Test AirPods 🅁", type: "ap_pod_right")

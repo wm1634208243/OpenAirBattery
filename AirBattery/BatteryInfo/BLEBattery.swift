@@ -112,7 +112,7 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     }
     
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
-        if central.state == .poweredOn && !isScanningPaused {
+        if central.state == .poweredOn && !isScanningPaused && isFeatureEnabled {
             // 开始扫描
             scan(longScan: true)
         } else {
@@ -122,6 +122,10 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 
     func startScan() {
+        guard isFeatureEnabled else {
+            pauseScanning()
+            return
+        }
         isScanningPaused = false
         configureScanning(menuIsOpen: false, scanImmediately: false)
         print("ℹ️ Start scanning BLE devices...")
@@ -129,10 +133,21 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         scan(longScan: true)
     }
 
-    private var isScanningPaused = false
+    private var isScanningPaused = true
+
+    private var isFeatureEnabled: Bool {
+        BatteryFeaturePolicy.shouldScanBLE(readBTDevice: readBTDevice,
+                                           readBLEDevice: readBLEDevice,
+                                           ideviceOverBLE: ideviceOverBLE)
+    }
 
     func configureScanning(menuIsOpen: Bool, scanImmediately: Bool) {
-        guard !isScanningPaused else { return }
+        guard !isScanningPaused, isFeatureEnabled else {
+            scanTimer?.invalidate()
+            scanTimer = nil
+            stopScan()
+            return
+        }
         scanTimer?.invalidate()
         let interval = BLEScanPolling.interval(menuIsOpen: menuIsOpen,
                                                hasConnectedMouse: MagicBattery.shared.readBTDevice && hasConnectedBLEMouse)
@@ -150,13 +165,23 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 
     func resumeScanning(menuIsOpen: Bool) {
+        guard isFeatureEnabled else { return }
         guard isScanningPaused else { return }
         isScanningPaused = false
         configureScanning(menuIsOpen: menuIsOpen, scanImmediately: true)
     }
 
+    func updateFeatureState(menuIsOpen: Bool) {
+        if isFeatureEnabled {
+            if isScanningPaused { resumeScanning(menuIsOpen: menuIsOpen) }
+            else { configureScanning(menuIsOpen: menuIsOpen, scanImmediately: false) }
+        } else {
+            pauseScanning()
+        }
+    }
+
     @objc func scan(longScan: Bool = false) {
-        guard !isScanningPaused else { return }
+        guard !isScanningPaused, isFeatureEnabled else { return }
         if centralManager.state == .poweredOn && !centralManager.isScanning {
             centralManager.scanForPeripherals(withServices: nil, options: nil)
             DispatchQueue.main.asyncAfter(deadline: .now() + (longScan ? 15.0 : 5.0)) {

@@ -66,6 +66,7 @@ struct MultiBatteryView: View {
     @State private var lastTime = Double(Date().timeIntervalSince1970)
     @State private var batteryList = AirBatteryModel.getAll()
     @State private var lineWidth = 6.0
+    @StateObject private var dockRefreshClock = DockTileRefreshClock()
     
     var body: some View {
         ZStack {
@@ -220,13 +221,13 @@ struct MultiBatteryView: View {
                 }
             }
         }
-        .onReceive(dockTimer) { t in
+        .onReceive(dockRefreshClock.$tick.dropFirst()) { _ in
             if showOn == "both" || showOn == "dock" {
                 var list = AirBatteryModel.getAll()
                 let ncFiles = getFiles(withExtension: "json", in: ncFolder)
                 for ncFile in ncFiles { list += AirBatteryModel.ncGetAll(url: ncFile) }
                 let ibStatus = InternalBattery.status
-                let now = Double(t.timeIntervalSince1970)
+                let now = Date().timeIntervalSince1970
                 
                 if !carouselMode { rollCount = 1 }
                 if ibStatus.hasBattery && showThisMac != "hidden" { list.insert(ib2ab(ibStatus), at: 0) }
@@ -243,6 +244,26 @@ struct MultiBatteryView: View {
                 }
                 NSApp.dockTile.display()
             }
+        }
+        .onAppear { dockRefreshClock.setEnabled(showOn == "both" || showOn == "dock") }
+        .onChange(of: showOn) { value in dockRefreshClock.setEnabled(value == "both" || value == "dock") }
+        .onDisappear { dockRefreshClock.setEnabled(false) }
+    }
+}
+
+private final class DockTileRefreshClock: ObservableObject {
+    @Published private(set) var tick = 0
+    private var timer: Timer?
+
+    func setEnabled(_ enabled: Bool) {
+        guard enabled else {
+            timer?.invalidate()
+            timer = nil
+            return
+        }
+        guard timer == nil else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            self?.tick += 1
         }
     }
 }

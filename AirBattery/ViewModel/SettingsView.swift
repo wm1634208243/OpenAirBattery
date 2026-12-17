@@ -145,14 +145,18 @@ struct NearbilityView: View {
                     }
                 Divider().opacity(0.5)
                 SToggle("Discover iOS devices via Bluetooth", isOn: $ideviceOverBLE, tips: "Scan your iPhone and iPad (Cellular) via Bluetooth.")
+                    .onChange(of: ideviceOverBLE) { _ in updateBluetoothFeaturePolling() }
                 Divider().opacity(0.5)
                 SToggle("Discover BT and BLE devices", isOn: $readBTDevice, tips: "Get the battery usage of some Bluetooth peripherals like mouse, keyboard, headphone or etc.\n\nIf some of your device is not shown, try enabling \"Discover more BT devices\" or \"Discover more BLE devices\"")
+                    .onChange(of: readBTDevice) { _ in updateBluetoothFeaturePolling() }
                 Divider().opacity(0.5)
                 SToggle("Discover more BT devices", isOn: $readBTHID, tips: "Get the battery usage of more third-party Bluetooth devices\n\nBattery data will be updated when devices are reconnected to the Mac or the Mac wakes up.")
+                    .onChange(of: readBTHID) { _ in btdBattery.updateFeatureState() }
                 Divider().opacity(0.5)
                 SToggle("Discover more BLE devices", isOn: $readBLEDevice, tips: "Try to get the battery usage of any Bluetooth device that OpenAirBattery can find\n\nWARNING: This is a BETA feature and may cause unexpected errors!")
                     .foregroundColor(.orange)
                     .onChange(of: readBLEDevice) { newValue in
+                        updateBluetoothFeaturePolling()
                         if newValue {
                             _ = createAlert(title: "OpenAirBattery Tips".local, message: "If you see a bluetooth pairing request from any device that isn't yours, add it to your blocklist!".local, button1: "OK").runModal()
                         }
@@ -391,7 +395,7 @@ struct BlacklistView: View {
     @State private var rememberedDevices = [Device]()
     @State private var temp = ""
     @State private var showSheet = false
-    private let listTimer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+    @StateObject private var refreshClock = BlacklistRefreshClock()
 
     private var entries: [DeviceListEntry] {
         DeviceListSelection.entries(devices: scannedDevices, remembered: rememberedDevices, names: blockedItems)
@@ -434,8 +438,10 @@ struct BlacklistView: View {
         .onAppear {
             blockedItems = ud.stringArray(forKey: "blockedDevices") ?? []
             refreshDevices()
+            refreshClock.start()
         }
-        .onReceive(listTimer) { _ in refreshDevices() }
+        .onDisappear { refreshClock.stop() }
+        .onReceive(refreshClock.$tick.dropFirst()) { _ in refreshDevices() }
         .onChange(of: blockedItems) { names in
             ud.set(names, forKey: "blockedDevices")
             refreshDisplayedDevices()
@@ -524,6 +530,23 @@ struct BlacklistView: View {
     private func refreshDisplayedDevices() {
         AirBatteryModel.writeData()
         WidgetCenter.shared.reloadAllTimelines()
+    }
+}
+
+private final class BlacklistRefreshClock: ObservableObject {
+    @Published private(set) var tick = 0
+    private var timer: Timer?
+
+    func start() {
+        stop()
+        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            self?.tick += 1
+        }
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
     }
 }
 
