@@ -54,16 +54,27 @@ private final class GitHubFixture: URLProtocol {
 }
 
 private final class DownloadEvents: @unchecked Sendable {
+    struct Event {
+        let status: ReleasePackageDownloader.Status
+        let uptime: TimeInterval
+    }
+
     private let lock = NSLock()
-    private var recorded: [ReleasePackageDownloader.Status] = []
+    private var recorded: [Event] = []
 
     func append(_ status: ReleasePackageDownloader.Status) {
         lock.lock()
-        recorded.append(status)
+        recorded.append(Event(status: status, uptime: ProcessInfo.processInfo.systemUptime))
         lock.unlock()
     }
 
     var values: [ReleasePackageDownloader.Status] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded.map(\.status)
+    }
+
+    var events: [Event] {
         lock.lock()
         defer { lock.unlock() }
         return recorded
@@ -218,8 +229,17 @@ private final class DownloadEvents: @unchecked Sendable {
                 }
                 precondition(progress.contains { $0.receivedBytes > 0 && $0.receivedBytes < data.count })
                 precondition(zip(progress, progress.dropFirst()).allSatisfy { $0.receivedBytes <= $1.receivedBytes })
-                // The fixture takes about 0.8 seconds. Four updates per second plus endpoints fit below ten.
-                precondition(progress.count < 10, "progress reporting should be throttled")
+                let progressEvents = events.events.filter {
+                    if case .downloading(let progress) = $0.status {
+                        return progress.receivedBytes > 0
+                    }
+                    return false
+                }
+                let nonFinalProgressEvents = progressEvents.dropLast()
+                let throttledIntervals = zip(nonFinalProgressEvents, nonFinalProgressEvents.dropFirst())
+                precondition(throttledIntervals.allSatisfy { current, next in
+                    next.uptime - current.uptime >= 0.20
+                }, "progress reporting should be throttled")
                 if path == "known" {
                     precondition(progress.last?.receivedBytes == Int64(data.count))
                     precondition(progress.last?.totalBytes == Int64(data.count))
