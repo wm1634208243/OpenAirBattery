@@ -23,6 +23,7 @@ OpenAirBattery is a community-maintained fork of [AirBattery](https://github.com
 - Separate bundle identifiers (`com.wm1634208243.OpenAirBattery*`) allow installation alongside AirBattery. The inherited `airbattery://` URL scheme is still registered, so URL handling can overlap when both apps are installed.
 - Settings → General → Check for Updates queries the latest stable GitHub Release only when clicked. Select **Download & Install** to download the universal PKG to Downloads, verify its SHA-256 digest, and open Installer. You must approve and complete installation in macOS; there are no background checks or silent installs. This feature is available starting in v1.6.11; earlier versions must be upgraded manually once.
 - From v1.6.14, the update panel shows a native download progress bar, percentage and transferred size, with connection, verification and Installer-opening states. Downloads can be canceled and retried. Without a server-provided size, it shows transferred bytes with an indeterminate bar. Progress reporting is event-driven and throttled, and continues across settings-page changes.
+- From v1.6.15, the built-in PKG update flow waits for installation, verifies the installed app version, launches the new instance and then exits the old process. Canceled, failed or permission-blocked installations leave the current app running.
 
 The original performance and concurrency fixes were submitted upstream as [lihaoyun6/AirBattery#226](https://github.com/lihaoyun6/AirBattery/pull/226).
 
@@ -34,7 +35,7 @@ External power automatically restores enabled features when the Mac is unlocked 
 
 ## Download and install
 
-Download `OpenAirBattery-1.6.14-universal.pkg` from [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest), open it, and follow Installer to place the app in Applications. No manual archive extraction is needed. The universal ZIP remains available as an alternative. Release notes are available in [English and Chinese](docs/releases/v1.6.14.md). Maintained by [wm1634208243](https://github.com/wm1634208243).
+Download `OpenAirBattery-1.6.15-universal.pkg` from [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest), open it, and follow Installer to place the app in Applications. No manual archive extraction is needed. The universal ZIP remains available as an alternative. Release notes are available in [English and Chinese](docs/releases/v1.6.15.md). Maintained by [wm1634208243](https://github.com/wm1634208243).
 
 Public PKG installers are unsigned. The app uses an ad-hoc signature. Neither is **notarized by Apple**, so macOS may show security warnings for the installer or app. After checking the source and download, use the per-item Open Anyway option in System Settings → Privacy & Security if macOS offers it. Keep system-wide security protection enabled. Self-signed local development certificates are never uploaded to GitHub.
 

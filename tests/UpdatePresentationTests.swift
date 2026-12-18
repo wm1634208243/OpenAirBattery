@@ -8,10 +8,10 @@ struct UpdatePresentationTests {
     @MainActor static func main() async throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
         let update = ReleaseUpdateChecker.Update(
-            version: "1.6.14",
-            page: URL(string: "https://github.com/wm1634208243/OpenAirBattery/releases/tag/v1.6.14")!,
+            version: "1.6.15",
+            page: URL(string: "https://github.com/wm1634208243/OpenAirBattery/releases/tag/v1.6.15")!,
             package: .init(
-                url: URL(string: "https://github.com/wm1634208243/OpenAirBattery/releases/download/v1.6.14/OpenAirBattery-1.6.14-universal.pkg")!,
+                url: URL(string: "https://github.com/wm1634208243/OpenAirBattery/releases/download/v1.6.15/OpenAirBattery-1.6.15-universal.pkg")!,
                 sha256: String(repeating: "0", count: 64)))
         let progress = ReleasePackageDownloader.TransferProgress(receivedBytes: 4_400_000, totalBytes: 10_000_000)
         let fixtures: [(String, ReleaseUpdateController.State, Bool)] = [
@@ -21,6 +21,8 @@ struct UpdatePresentationTests {
             ("unknown-size", .downloading(update, .init(receivedBytes: 4_400_000, totalBytes: nil)), true),
             ("verifying", .verifying(update), true),
             ("opening-installer", .openingInstaller(update), true),
+            ("installing", .installing(update), true),
+            ("relaunching", .relaunching(update), true),
             ("cancelled", .downloadCancelled(update), false),
             ("failed", .downloadFailed(update), false)
         ]
@@ -87,7 +89,8 @@ struct UpdatePresentationTests {
         var installerOpens = 0
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
-        let live = ReleaseUpdateController(session: session, destinationDirectory: folder, openInstaller: { url in
+        let live = ReleaseUpdateController(session: session, destinationDirectory: folder,
+                                           automaticRestart: false, openInstaller: { url in
             precondition((try? Data(contentsOf: url)) == data)
             installerOpens += 1
             return true
@@ -120,7 +123,8 @@ struct UpdatePresentationTests {
         precondition(installerOpens == 1 && hadVerification)
         observer.cancel()
         checks += 3
-        let rejected = ReleaseUpdateController(session: session, destinationDirectory: folder, openInstaller: { _ in
+        let rejected = ReleaseUpdateController(session: session, destinationDirectory: folder,
+                                               automaticRestart: false, openInstaller: { _ in
             preconditionFailure("A corrupt package must never reach Installer")
         })
         let corrupt = ReleaseUpdateChecker.Update(
@@ -136,7 +140,8 @@ struct UpdatePresentationTests {
         }
         let previousInstaller = folder.appendingPathComponent("OpenAirBattery-test-universal.pkg")
         precondition((try? Data(contentsOf: previousInstaller)) == data)
-        let unavailable = ReleaseUpdateController(session: session, destinationDirectory: folder, openInstaller: { _ in false })
+        let unavailable = ReleaseUpdateController(session: session, destinationDirectory: folder,
+                                                  automaticRestart: false, openInstaller: { _ in false })
         unavailable.downloadAndOpen(local)
         for _ in 0..<500 {
             if !unavailable.isBusy { break }

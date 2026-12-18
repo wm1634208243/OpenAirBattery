@@ -13,6 +13,11 @@ final class ReleaseUpdateController: ObservableObject {
         case verifying(ReleaseUpdateChecker.Update)
         case openingInstaller(ReleaseUpdateChecker.Update)
         case installerOpened(ReleaseUpdateChecker.Update)
+        case installing(ReleaseUpdateChecker.Update)
+        case relaunching(ReleaseUpdateChecker.Update)
+        case installationCancelled(ReleaseUpdateChecker.Update)
+        case installationFailed(ReleaseUpdateChecker.Update)
+        case restartFailed(ReleaseUpdateChecker.Update, URL)
         case installerLaunchFailed(ReleaseUpdateChecker.Update, URL)
         case downloadCancelled(ReleaseUpdateChecker.Update)
         case downloadFailed(ReleaseUpdateChecker.Update)
@@ -25,13 +30,19 @@ final class ReleaseUpdateController: ObservableObject {
     private let session: URLSession
     private let destinationDirectory: URL?
     private let openInstaller: (URL) -> Bool
+    private let automaticRestart: Bool
+    private var installationTask: Task<Void, Never>?
+    private var installerProcess: Process?
+    private var installationID: UUID?
 
     init(state: State = .idle, session: URLSession = .shared,
          destinationDirectory: URL? = nil,
+         automaticRestart: Bool = true,
          openInstaller: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }) {
         self.state = state
         self.session = session
         self.destinationDirectory = destinationDirectory
+        self.automaticRestart = automaticRestart
         self.openInstaller = openInstaller
     }
 
@@ -42,7 +53,7 @@ final class ReleaseUpdateController: ObservableObject {
 
     var isBusy: Bool {
         switch state {
-        case .checking, .downloading, .verifying, .openingInstaller: return true
+        case .checking, .downloading, .verifying, .openingInstaller, .installing, .relaunching: return true
         default: return false
         }
     }
@@ -87,9 +98,17 @@ final class ReleaseUpdateController: ObservableObject {
                 await Task.yield()
                 try Task.checkCancellation()
                 guard downloadID == id else { return }
-                state = openInstaller(installerURL)
-                    ? .installerOpened(update)
-                    : .installerLaunchFailed(update, installerURL)
+                downloadID = nil
+                if automaticRestart {
+                    state = .installing(update)
+                    if !beginInstallation(update: update, packageURL: installerURL, id: id) {
+                        state = .installerLaunchFailed(update, installerURL)
+                    }
+                } else {
+                    state = openInstaller(installerURL)
+                        ? .installerOpened(update)
+                        : .installerLaunchFailed(update, installerURL)
+                }
             } catch {
                 guard downloadID == id else { return }
                 state = Task.isCancelled ? .downloadCancelled(update) : .downloadFailed(update)
@@ -107,6 +126,121 @@ final class ReleaseUpdateController: ObservableObject {
         downloadTask = nil
         downloadID = nil
         state = .downloadCancelled(update)
+    }
+
+    func openInstalledApplication(_ appURL: URL) {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        configuration.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: appURL, configuration: configuration, completionHandler: nil)
+    }
+
+    private var installedApplicationURL: URL {
+        URL(fileURLWithPath: "/Applications/OpenAirBattery.app")
+    }
+
+    private func beginInstallation(update: ReleaseUpdateChecker.Update,
+                                   packageURL: URL, id: UUID) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        process.arguments = ["-W", packageURL.path]
+        process.terminationHandler = { [weak self] process in
+            Task { @MainActor [weak self] in
+                self?.installerDidTerminate(process, update: update, packageURL: packageURL, id: id)
+            }
+        }
+
+        do {
+            try process.run()
+        } catch {
+            return false
+        }
+
+        installerProcess = process
+        installationID = id
+        installationTask = Task { [weak self] in
+            await self?.waitForInstallation(update: update, packageURL: packageURL, id: id)
+        }
+        return true
+    }
+
+    private func waitForInstallation(update: ReleaseUpdateChecker.Update,
+                                     packageURL: URL, id: UUID) async {
+        for _ in 0..<1_200 {
+            guard !Task.isCancelled else { return }
+            if installedVersion(at: installedApplicationURL) == update.version {
+                completeInstallation(update: update, packageURL: packageURL, id: id)
+                return
+            }
+            do {
+                try await Task.sleep(nanoseconds: 500_000_000)
+            } catch {
+                return
+            }
+        }
+
+        guard installationID == id, case .installing = state else { return }
+        finishInstallation()
+        state = .installationFailed(update)
+    }
+
+    private func installerDidTerminate(_ process: Process,
+                                       update: ReleaseUpdateChecker.Update,
+                                       packageURL: URL, id: UUID) {
+        guard installationID == id, case .installing = state else { return }
+        installerProcess = nil
+        if installedVersion(at: installedApplicationURL) == update.version {
+            completeInstallation(update: update, packageURL: packageURL, id: id)
+        } else {
+            finishInstallation()
+            state = process.terminationStatus == 0
+                ? .installationCancelled(update)
+                : .installationFailed(update)
+        }
+    }
+
+    private func completeInstallation(update: ReleaseUpdateChecker.Update,
+                                      packageURL: URL, id: UUID) {
+        guard installationID == id, case .installing = state else { return }
+        installationTask?.cancel()
+        installationTask = nil
+        state = .relaunching(update)
+
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        configuration.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: installedApplicationURL,
+                                            configuration: configuration) { [weak self] app, error in
+            DispatchQueue.main.async {
+                guard let self, self.installationID == id else { return }
+                guard error == nil, app != nil else {
+                    self.finishInstallation()
+                    self.state = .restartFailed(update, self.installedApplicationURL)
+                    return
+                }
+                self.finishInstallation()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    NSApp.terminate(nil)
+                }
+            }
+        }
+    }
+
+    private func finishInstallation() {
+        installationTask?.cancel()
+        installationTask = nil
+        installerProcess = nil
+        installationID = nil
+    }
+
+    private func installedVersion(at appURL: URL) -> String? {
+        let infoURL = appURL.appendingPathComponent("Contents/Info.plist")
+        guard let data = try? Data(contentsOf: infoURL),
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+              let dictionary = plist as? [String: Any] else {
+            return nil
+        }
+        return dictionary["CFBundleShortVersionString"] as? String
     }
 
     private func apply(_ status: ReleasePackageDownloader.Status,
@@ -218,6 +352,39 @@ struct UpdateSettingsView: View {
             }
         case .installerOpened(let update):
             detail("Installer opened for version \(update.version). Follow the prompts to finish.")
+        case .installing:
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Installing update…")
+                    .font(.callout)
+                ProgressView()
+                    .progressViewStyle(.linear)
+                detail("Finish the Installer steps. OpenAirBattery will restart automatically.")
+            }
+        case .relaunching:
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Installation complete. Relaunching…")
+                    .font(.callout)
+                ProgressView()
+                    .progressViewStyle(.linear)
+            }
+        case .installationCancelled(let update):
+            VStack(alignment: .leading, spacing: 8) {
+                detail("Installation of version \(update.version) was cancelled or did not finish.")
+                Button("Try Download Again") { updater.downloadAndOpen(update) }
+                    .controlSize(.small)
+            }
+        case .installationFailed(let update):
+            VStack(alignment: .leading, spacing: 8) {
+                detail("Installation of version \(update.version) failed. Check Installer and try again.")
+                Button("Try Download Again") { updater.downloadAndOpen(update) }
+                    .controlSize(.small)
+            }
+        case .restartFailed(let update, let appURL):
+            VStack(alignment: .leading, spacing: 8) {
+                detail("Version \(update.version) was installed, but OpenAirBattery could not restart automatically.")
+                Button("Open Installed Version") { updater.openInstalledApplication(appURL) }
+                    .controlSize(.small)
+            }
         case .installerLaunchFailed(let update, let packageURL):
             VStack(alignment: .leading, spacing: 8) {
                 detail("Version \(update.version) was downloaded, but Installer could not be opened.")

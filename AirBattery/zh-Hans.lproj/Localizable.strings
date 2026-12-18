@@ -190,6 +190,13 @@
 "Verifying download…" = "正在校验下载文件…";
 "Checking SHA-256 integrity." = "正在校验 SHA-256 完整性。";
 "Opening Installer…" = "正在打开安装器…";
+"Installing update…" = "正在安装更新…";
+"Finish the Installer steps. OpenAirBattery will restart automatically." = "请完成安装器中的步骤，安装完成后 OpenAirBattery 会自动重启。";
+"Installation complete. Relaunching…" = "安装完成，正在重新启动…";
+"Installation of version %@ was cancelled or did not finish." = "版本 %@ 的安装已取消或未完成。";
+"Installation of version %@ failed. Check Installer and try again." = "版本 %@ 安装失败，请检查安装器后重试。";
+"Version %@ was installed, but OpenAirBattery could not restart automatically." = "版本 %@ 已安装，但 OpenAirBattery 无法自动重启。";
+"Open Installed Version" = "打开已安装版本";
 "Download cancelled." = "已取消下载。";
 "%@ of %@" = "%@ / %@";
 "%@ downloaded" = "已下载 %@";

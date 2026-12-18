@@ -47,6 +47,13 @@
 "Verifying download…" = "Verifying download…";
 "Checking SHA-256 integrity." = "Checking SHA-256 integrity.";
 "Opening Installer…" = "Opening Installer…";
+"Installing update…" = "Installing update…";
+"Finish the Installer steps. OpenAirBattery will restart automatically." = "Finish the Installer steps. OpenAirBattery will restart automatically.";
+"Installation complete. Relaunching…" = "Installation complete. Relaunching…";
+"Installation of version %@ was cancelled or did not finish." = "Installation of version %@ was cancelled or did not finish.";
+"Installation of version %@ failed. Check Installer and try again." = "Installation of version %@ failed. Check Installer and try again.";
+"Version %@ was installed, but OpenAirBattery could not restart automatically." = "Version %@ was installed, but OpenAirBattery could not restart automatically.";
+"Open Installed Version" = "Open Installed Version";
 "Download cancelled." = "Download cancelled.";
 "%@ of %@" = "%@ of %@";
 "%@ downloaded" = "%@ downloaded";
