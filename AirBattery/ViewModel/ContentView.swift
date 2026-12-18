@@ -49,6 +49,7 @@ class AppearanceMonitor: ObservableObject {
 }
 
 struct MultiBatteryView: View {
+    @ObservedObject private var backgroundStatus = BackgroundWorkStatus.shared
     @AppStorage("showThisMac") var showThisMac = "hidden"
     @AppStorage("carouselMode") var carouselMode = true
     @AppStorage("appearance") var appearance = "auto"
@@ -202,11 +203,11 @@ struct MultiBatteryView: View {
             darkMode = getDarkMode()
             NSApp.dockTile.display()
         }
-        .onReceive(alertTimer) {_ in batteryAlert() }
-        .onReceive(widgetViewTimer) {_ in
+        .onReceive(activeBackgroundPublisher(alertTimer)) {_ in batteryAlert() }
+        .onReceive(activeBackgroundPublisher(widgetViewTimer)) {_ in
             if widgetInterval != -1 { WidgetCenter.shared.reloadAllTimelines() }
         }
-        .onReceive(nearCastTimer) {_ in
+        .onReceive(activeBackgroundPublisher(nearCastTimer)) {_ in
             if nearCast && ncGroupID != ""{
                 var allDevices = AirBatteryModel.getAll()
                 allDevices.insert(ib2ab(InternalBattery.status), at: 0)
@@ -245,8 +246,11 @@ struct MultiBatteryView: View {
                 NSApp.dockTile.display()
             }
         }
-        .onAppear { dockRefreshClock.setEnabled(showOn == "both" || showOn == "dock") }
-        .onChange(of: showOn) { value in dockRefreshClock.setEnabled(value == "both" || value == "dock") }
+        .onAppear { dockRefreshClock.setEnabled(!backgroundStatus.isPaused && (showOn == "both" || showOn == "dock")) }
+        .onChange(of: showOn) { value in dockRefreshClock.setEnabled(!backgroundStatus.isPaused && (value == "both" || value == "dock")) }
+        .onChange(of: backgroundStatus.isPaused) { paused in
+            dockRefreshClock.setEnabled(!paused && (showOn == "both" || showOn == "dock"))
+        }
         .onDisappear { dockRefreshClock.setEnabled(false) }
     }
 }
@@ -290,6 +294,7 @@ struct BlurView: NSViewRepresentable {
 }
 
 struct popover: View {
+    @ObservedObject private var backgroundStatus = BackgroundWorkStatus.shared
     var fromDock: Bool = false
     var allDevice: [Device]
 
@@ -436,6 +441,21 @@ struct popover: View {
                 .padding(.horizontal, 10)
                 .padding(.bottom, 4)
                 .onHover{ hovering in (overStack, overStack2) = (-1, -1) }
+                if backgroundStatus.pausedOnBattery {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label("On battery power — collection paused", systemImage: "pause.circle")
+                        if let lastUpdate = allDevices.map(\.lastUpdate).max() {
+                            Text("Last updated \(Date(timeIntervalSince1970: lastUpdate).formatted(date: .abbreviated, time: .shortened))")
+                        } else {
+                            Text("Connect external power to resume collection.")
+                        }
+                    }
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                }
                 VStack(alignment:.leading,spacing: 0) {
                     if allDevices.count < 1 && hiddenDevices.count < 1{
                         HStack{
@@ -771,7 +791,8 @@ struct popover: View {
         }
         .frame(width: compactPopoverWidth)
         .onAppear { allDevices = allDevice }
-        .onReceive(mainTimer) { t in
+        .onChange(of: backgroundStatus.pausedOnBattery) { _ in reloadDevices() }
+        .onReceive(activeBackgroundPublisher(mainTimer)) { t in
             if !fromDock && menuPopover.isShown {
                 reloadDevices()
                 if nearCast { allNearcast = getFiles(withExtension: "json", in: ncFolder) }

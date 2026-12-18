@@ -25,9 +25,15 @@ OpenAirBattery 是 [AirBattery](https://github.com/lihaoyun6/AirBattery)（作�
 
 最初的性能和并发修复已提交给上游 [lihaoyun6/AirBattery#226](https://github.com/lihaoyun6/AirBattery/pull/226)。
 
+## 极致省电模式
+
+v1.6.13 新增“设置 → 通用 → 省电 → 极致省电模式”，默认关闭。开启后，本机使用电池或 UPS 供电时，暂停设备电量采集、蓝牙/BLE 与 iOS 扫描、定时刷新、小组件刷新请求和 Nearcast 同步，并停止正在执行的采集子进程及 BLE 连接。缓存电量继续显示，同时标注暂停状态和最后更新时间。
+
+接通外部电源后，在系统已解锁且屏幕唤醒时自动恢复已启用的功能。满电或系统暂停充电仍视为外部电源供电。应用保留少量驻留资源和电源切换通知监听，以便自动恢复，因此仍有少量能耗。开关选择会跨重启保存。
+
 ## 下载与安装
 
-从 [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest) 下载 `OpenAirBattery-1.6.12-universal.pkg`，打开后按安装器提示将应用安装到“应用程序”。无需手动解压。通用 ZIP 仍作为备用下载提供。本次发布说明提供[中英文版本](docs/releases/v1.6.12.md)，维护者为 [wm1634208243](https://github.com/wm1634208243)。
+从 [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest) 下载 `OpenAirBattery-1.6.13-universal.pkg`，打开后按安装器提示将应用安装到“应用程序”。无需手动解压。通用 ZIP 仍作为备用下载提供。本次发布说明提供[中英文版本](docs/releases/v1.6.13.md)，维护者为 [wm1634208243](https://github.com/wm1634208243)。
 
 公开 PKG 安装包未签名，应用使用临时签名，二者均**未经 Apple 公证**。macOS 可能对安装包或应用显示安全提示。核对下载和源码后，如系统提供相关选项，可在“系统设置 → 隐私与安全性”中对相应项目单独选择“仍要打开”，保留全局系统安全保护。本机自签名开发证书不会上传到 GitHub。
 
@@ -69,7 +75,7 @@ CODE_SIGN_IDENTITY="我的证书名" ./scripts/build.sh
 
 ## 电量数据源回归检查
 
-运行 `python3 scripts/test-battery-sources.py`，可在不启动应用的情况下检查附件解析、单耳报告、旧数据处理、备用数据源行为及黑白名单选择逻辑。
+运行 `python3 scripts/test-battery-sources.py`，可在不启动应用的情况下检查附件解析、单耳报告、旧数据处理、备用数据源行为及黑白名单选择逻辑。还会模拟扫描器和供电切换，验证省电模式启停，并实际验证采集子进程终止、计时器取消订阅及本机当前供电来源。真实充电器拔插和设备恢复需要另行运行验证。
 
 ## 界面回归检查
 

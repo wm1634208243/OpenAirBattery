@@ -25,9 +25,15 @@ OpenAirBattery is a community-maintained fork of [AirBattery](https://github.com
 
 The original performance and concurrency fixes were submitted upstream as [lihaoyun6/AirBattery#226](https://github.com/lihaoyun6/AirBattery/pull/226).
 
+## Extreme Power Saving Mode
+
+Version 1.6.13 adds **Settings → General → Power Saving → Extreme Power Saving Mode**, disabled by default. When enabled, battery or UPS power pauses device battery collection, Bluetooth/BLE and iOS scans, refresh timers, widget reload requests and Nearcast. Active collection subprocesses and BLE connections are stopped. Cached readings remain visible with a pause notice and their last update time.
+
+External power automatically restores enabled features when the Mac is unlocked and its display is awake. A full battery or paused charging still counts as external power. The app keeps a small resident process and a power-source change listener for automatic recovery. This mode does not promise zero energy use. The toggle is saved across launches.
+
 ## Download and install
 
-Download `OpenAirBattery-1.6.12-universal.pkg` from [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest), open it, and follow Installer to place the app in Applications. No manual archive extraction is needed. The universal ZIP remains available as an alternative. Release notes are available in [English and Chinese](docs/releases/v1.6.12.md). Maintained by [wm1634208243](https://github.com/wm1634208243).
+Download `OpenAirBattery-1.6.13-universal.pkg` from [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest), open it, and follow Installer to place the app in Applications. No manual archive extraction is needed. The universal ZIP remains available as an alternative. Release notes are available in [English and Chinese](docs/releases/v1.6.13.md). Maintained by [wm1634208243](https://github.com/wm1634208243).
 
 Public PKG installers are unsigned. The app uses an ad-hoc signature. Neither is **notarized by Apple**, so macOS may show security warnings for the installer or app. After checking the source and download, use the per-item Open Anyway option in System Settings → Privacy & Security if macOS offers it. Keep system-wide security protection enabled. Self-signed local development certificates are never uploaded to GitHub.
 
@@ -71,7 +77,7 @@ Run `python3 scripts/test-release-updates.py` on macOS to verify version compari
 
 ## Battery source regression checks
 
-Run `python3 scripts/test-battery-sources.py` to check accessory parsing, single-earbud reports, stale-data handling, fallback behavior, and blocklist/allowlist selection without launching the app.
+Run `python3 scripts/test-battery-sources.py` to check accessory parsing, single-earbud reports, stale-data handling, fallback behavior, and blocklist/allowlist selection without launching the app. It also tests power-saving pause/resume with simulated scanners and power transitions, actual collector-process cancellation, timer disconnection, and the current Mac power-source reading. Physical charger unplug/replug and real-device recovery require a separate runtime check.
 
 ## Presentation checks
 

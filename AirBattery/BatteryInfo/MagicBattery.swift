@@ -22,11 +22,14 @@ class SPBluetoothDataModel {
     }
     
     func refeshData(completion: @escaping (String) -> Void, error: (() -> Void)? = nil) {
+        guard let token = BatteryCollectionState.shared.token else { error?(); return }
         lock.lock()
         if refreshPending {
             let snapshot = storedData
             lock.unlock()
-            if snapshot != "{}" { completion(snapshot) } else { error?() }
+            if snapshot != "{}" {
+                if !BatteryCollectionState.shared.performIfActive(token: token, { completion(snapshot) }) { error?() }
+            } else { error?() }
             return
         }
         refreshPending = true
@@ -38,9 +41,12 @@ class SPBluetoothDataModel {
                 self.refreshPending = false
                 self.lock.unlock()
             }
-            if let result = process(path: "/usr/sbin/system_profiler", arguments: ["SPBluetoothDataType", "-json"]) {
-                self.data = result
-                completion(result)
+            guard BatteryCollectionState.shared.isActive(token: token) else { error?(); return }
+            if let result = process(path: "/usr/sbin/system_profiler", arguments: ["SPBluetoothDataType", "-json"], collection: true) {
+                if !BatteryCollectionState.shared.performIfActive(token: token, {
+                    self.data = result
+                    completion(result)
+                }) { error?() }
             } else {
                 error?()
             }
@@ -65,6 +71,7 @@ class MagicBattery {
     }
     
     @objc func scanDevices() {
+        guard !isBackgroundWorkPaused else { return }
         //Thread.detachNewThread {
             if self.readBTDevice {
                 self.getIOBTBattery()
@@ -79,7 +86,7 @@ class MagicBattery {
     
     // 快速路径：从系统蓝牙守护进程和 IORegistry 读取，耗时几毫秒，由每秒定时器调用
     func readLiveBatteries() {
-        guard readBTDevice else { return }
+        guard readBTDevice, !isBackgroundWorkPaused else { return }
         getIOBTBattery()
         getMagicBattery()
         getOldMagicKeyboard()
@@ -125,7 +132,7 @@ class MagicBattery {
     }
     
     func getDeviceName(_ mac: String, _ def: String) -> String {
-        //guard let result = process(path: "/usr/sbin/system_profiler", arguments: ["SPBluetoothDataType", "-json"]) else { return def }
+        //guard let result = process(path: "/usr/sbin/system_profiler", arguments: ["SPBluetoothDataType", "-json"], collection: true) else { return def }
         if let json = try? JSONSerialization.jsonObject(with: Data(SPBluetoothDataModel.shared.data.utf8), options: []) as? [String: Any] {
             if let parent = findParentKey(forValue: mac, in: json) {
                 return parent
@@ -210,6 +217,7 @@ class MagicBattery {
     }
 
     func getMagicBattery() {
+        guard !isBackgroundWorkPaused else { return }
         var serialPortIterator = io_iterator_t()
         var object : io_object_t
         let masterPort: mach_port_t
@@ -232,6 +240,7 @@ class MagicBattery {
     }
     
     func getOldMagicKeyboard() {
+        guard !isBackgroundWorkPaused else { return }
         var serialPortIterator = io_iterator_t()
         var object : io_object_t
         let masterPort: mach_port_t
@@ -249,6 +258,7 @@ class MagicBattery {
     }
     
     func getOldMagicTrackpad() {
+        guard !isBackgroundWorkPaused else { return }
         var serialPortIterator = io_iterator_t()
         var object : io_object_t
         let masterPort: mach_port_t
@@ -266,6 +276,7 @@ class MagicBattery {
     }
     
     func getOldMagicMouse() {
+        guard !isBackgroundWorkPaused else { return }
         var serialPortIterator = io_iterator_t()
         var object : io_object_t
         let masterPort: mach_port_t
@@ -283,8 +294,9 @@ class MagicBattery {
     }
     
     func getAirpods() {
+        guard !isBackgroundWorkPaused else { return }
         let now = Date().timeIntervalSince1970
-        //guard let result = process(path: "/usr/sbin/system_profiler", arguments: ["SPBluetoothDataType", "-json"]) else { return }
+        //guard let result = process(path: "/usr/sbin/system_profiler", arguments: ["SPBluetoothDataType", "-json"], collection: true) else { return }
         if let json = try? JSONSerialization.jsonObject(with: Data(SPBluetoothDataModel.shared.data.utf8), options: []) as? [String: Any],
         let SPBluetoothDataTypeRaw = json["SPBluetoothDataType"] as? [Any],
         let SPBluetoothDataType = SPBluetoothDataTypeRaw[0] as? [String: Any]{
@@ -364,6 +376,7 @@ class MagicBattery {
     }
     
     func getOtherBTBattery(readAccessories: Bool = true) {
+        guard !isBackgroundWorkPaused else { return }
         if readAccessories { getAccessoryPowerSources() }
 
         guard let json = try? JSONSerialization.jsonObject(with: Data(SPBluetoothDataModel.shared.data.utf8)) as? [String: Any],
@@ -388,8 +401,8 @@ class MagicBattery {
     }
 
     func getAccessoryPowerSources() {
-        guard readBTDevice else { return }
-        guard let output = process(path: "/usr/bin/pmset", arguments: ["-g", "accps", "-xml"], timeout: 5) else {
+        guard readBTDevice, !isBackgroundWorkPaused else { return }
+        guard let output = process(path: "/usr/bin/pmset", arguments: ["-g", "accps", "-xml"], timeout: 5, collection: true) else {
             print("⚠️ Accessory power snapshot unavailable: pmset returned no output")
             return
         }
@@ -482,6 +495,7 @@ class MagicBattery {
     }
     
     func getIOBTBattery() {
+        guard !isBackgroundWorkPaused else { return }
         if let devices = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] {
             for device in devices {
                 let name = device.name

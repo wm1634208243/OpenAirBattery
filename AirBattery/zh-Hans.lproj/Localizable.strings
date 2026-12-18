@@ -177,3 +177,11 @@
 "Selected devices" = "已选设备";
 "No scanned devices yet. You can add a device by name." = "暂未扫描到设备，也可以手动输入设备名称。";
 "Not recently seen" = "暂无近期数据";
+
+// Extreme power saving
+"Power Saving" = "省电";
+"Extreme Power Saving Mode" = "极致省电模式";
+"Pause all battery collection, scanning, refresh timers and Nearcast while this Mac runs on battery power. Collection resumes automatically on external power." = "本机使用电池供电时，暂停所有电量采集、设备扫描、定时刷新和 Nearcast 同步。接通外部电源后自动恢复。";
+"On battery power — collection paused" = "电池供电，采集已暂停";
+"Connect external power to resume collection." = "接通外部电源后恢复采集。";
+"Last updated %@" = "最后更新于 %@";

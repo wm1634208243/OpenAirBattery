@@ -111,7 +111,7 @@ struct mainBatteryView: View {
                     .foregroundColor(.primary)
             }
         }
-        .onReceive(dockTimer) { t in refeshPinnedBar() }
+        .onReceive(activeBackgroundPublisher(dockTimer)) { t in refeshPinnedBar() }
         .onAppear { refreshBatteryView() }
         .onReceive(NotificationCenter.default.publisher(for: .internalBatteryStatusDidChange)) { _ in
             refreshBatteryView()

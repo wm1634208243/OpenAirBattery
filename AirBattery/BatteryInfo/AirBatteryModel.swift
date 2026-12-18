@@ -197,8 +197,56 @@ enum PowerSourceRefreshPolicy {
 }
 
 enum BackgroundWorkPolicy {
-    static func shouldPause(isScreenLocked: Bool, isDisplayAsleep: Bool) -> Bool {
-        isScreenLocked || isDisplayAsleep
+    static func shouldPause(isScreenLocked: Bool, isDisplayAsleep: Bool,
+                            extremePowerSaving: Bool = false, isOnBattery: Bool = false) -> Bool {
+        isScreenLocked || isDisplayAsleep || (extremePowerSaving && isOnBattery)
+    }
+}
+
+// 采集结果与暂停切换共用锁，暂停前排队的任务在恢复后也不能提交旧结果。
+final class BatteryCollectionState {
+    static let shared = BatteryCollectionState()
+    private let lock = NSRecursiveLock()
+    private var pausedAt: Date?
+    private var generation: UInt64 = 0
+
+    var isPaused: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return pausedAt != nil
+    }
+
+    var snapshotDate: Date {
+        lock.lock()
+        defer { lock.unlock() }
+        return pausedAt ?? Date()
+    }
+
+    var token: UInt64? {
+        lock.lock()
+        defer { lock.unlock() }
+        return pausedAt == nil ? generation : nil
+    }
+
+    func isActive(token: UInt64?) -> Bool {
+        token != nil && self.token == token
+    }
+
+    func setPaused(_ paused: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard paused != (pausedAt != nil) else { return }
+        generation &+= 1
+        pausedAt = paused ? Date() : nil
+    }
+
+    @discardableResult
+    func performIfActive(token: UInt64? = nil, _ work: () -> Void) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard pausedAt == nil, token == nil || token == generation else { return false }
+        work()
+        return true
     }
 }
 
@@ -287,33 +335,38 @@ class AirBatteryModel {
     private static var accessoryHeadphones = AccessoryHeadphoneState()
     // 多个蓝牙扫描器会在不同线程同时写入设备列表，读写都必须经过 lock，这里只返回快照
     static var Devices: [Device] {
+        let time = BatteryCollectionState.shared.snapshotDate.timeIntervalSince1970
         lock.lock()
         defer { lock.unlock() }
-        return accessoryHeadphones.applying(to: devices, at: Date().timeIntervalSince1970)
+        return accessoryHeadphones.applying(to: devices, at: time)
     }
     static let machineType = ud.string(forKey: "machineType") ?? "Mac"
     static let key = "com.wm1634208243.OpenAirBattery.widget"
 
     static func updateAccessoryHeadphones(_ groups: [String: [Device]], at time: Double) {
-        lock.lock()
-        defer { lock.unlock() }
-        accessoryHeadphones.update(groups, at: time)
+        BatteryCollectionState.shared.performIfActive {
+            lock.lock()
+            defer { lock.unlock() }
+            accessoryHeadphones.update(groups, at: time)
+        }
     }
     
     static func updateDevice(_ device: Device) {
-        //let blockedItems = (ud.object(forKey: "blockedDevices") as? [String]) ?? [String]()
-        //if blockedItems.contains(device.deviceName) { return }
-        // 电量限制在 0~100，避免蓝牙数据解析异常时出现 125% 之类的数值
-        var device = device
-        if device.hasBattery { device.batteryLevel = min(100, max(0, device.batteryLevel)) }
-        lock.lock()
-        defer { lock.unlock() }
-        if let index = devices.firstIndex(where: { $0.normalizedName == device.normalizedName }) {
-            // 不同数据源可能在名称末尾加空格，保留已有名称以兼容提醒、置顶和隐藏设置。
-            device.deviceName = devices[index].deviceName
-            devices[index] = device
-        } else {
-            devices.append(device)
+        BatteryCollectionState.shared.performIfActive {
+            //let blockedItems = (ud.object(forKey: "blockedDevices") as? [String]) ?? [String]()
+            //if blockedItems.contains(device.deviceName) { return }
+            // 电量限制在 0~100，避免蓝牙数据解析异常时出现 125% 之类的数值
+            var device = device
+            if device.hasBattery { device.batteryLevel = min(100, max(0, device.batteryLevel)) }
+            lock.lock()
+            defer { lock.unlock() }
+            if let index = devices.firstIndex(where: { $0.normalizedName == device.normalizedName }) {
+                // 不同数据源可能在名称末尾加空格，保留已有名称以兼容提醒、置顶和隐藏设置。
+                device.deviceName = devices[index].deviceName
+                devices[index] = device
+            } else {
+                devices.append(device)
+            }
         }
     }
     
@@ -355,7 +408,7 @@ class AirBatteryModel {
         let thisMac = ud.string(forKey: "deviceName")
         let disappearTime = (ud.object(forKey: "disappearTime") ?? 20) as! Int
         let blackList = (ud.object(forKey: "blackList") ?? []) as! [String]
-        let now = Double(Date().timeIntervalSince1970)
+        let now = BatteryCollectionState.shared.snapshotDate.timeIntervalSince1970
         let snapshot = Devices
         var list = (reverse ? Array(snapshot.reversed()) : snapshot).filter {
             if disappearTime == 0 { return now - $0.lastUpdate < 30 }
@@ -414,17 +467,19 @@ class AirBatteryModel {
     }
     
     static func writeData(){
-        //let showMac = ud.object(forKey: "showMacOnWidget") as? Bool ?? true
-        let revList = ud.object(forKey: "revListOnWidget") as? Bool ?? false
+        BatteryCollectionState.shared.performIfActive {
+            //let showMac = ud.object(forKey: "showMacOnWidget") as? Bool ?? true
+            let revList = ud.object(forKey: "revListOnWidget") as? Bool ?? false
         
-        var devices = getAll(reverse: revList)
-        let ibStatus = InternalBattery.status
-        if ibStatus.hasBattery && showThisMacInList { devices.insert(ib2ab(ibStatus), at: 0) }
-        do {
-            let jsonData = try JSONEncoder().encode(devices)
-            try jsonData.write(to: getJsonURL())
-        } catch {
-            print("Write JSON error：\(error)")
+            var devices = getAll(reverse: revList)
+            let ibStatus = InternalBattery.status
+            if ibStatus.hasBattery && showThisMacInList { devices.insert(ib2ab(ibStatus), at: 0) }
+            do {
+                let jsonData = try JSONEncoder().encode(devices)
+                try jsonData.write(to: getJsonURL())
+            } catch {
+                print("Write JSON error：\(error)")
+            }
         }
     }
     

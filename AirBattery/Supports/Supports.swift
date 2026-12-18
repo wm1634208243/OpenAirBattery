@@ -8,6 +8,7 @@ import SwiftUI
 import CryptoKit
 import SystemConfiguration
 import UserNotifications
+import Darwin
 
 let widgetInterval = ud.integer(forKey: "widgetInterval")
 let updateInterval = ud.integer(forKey: "updateInterval")
@@ -41,7 +42,7 @@ class LogReader {
     enum Trigger { case bootstrap, wake, connect }
 
     func run(_ trigger: Trigger) {
-        guard readBTHID else { return }
+        guard readBTHID, let token = BatteryCollectionState.shared.token else { return }
         lock.lock()
         if isRunning { queued = true; lock.unlock(); return }
         isRunning = true
@@ -57,9 +58,11 @@ class LogReader {
             args = ["\(Bundle.main.resourcePath!)/logReader.sh", "mac", win]
         }
 
-        let out = process(path: "/bin/bash", arguments: args, timeout: 5)
-        parseAndUpdate(output: out)
-        advanceLastTS()
+        let out = process(path: "/bin/bash", arguments: args, timeout: 5, collection: true)
+        BatteryCollectionState.shared.performIfActive(token: token) {
+            parseAndUpdate(output: out)
+            advanceLastTS()
+        }
 
         lock.lock()
         isRunning = false
@@ -208,7 +211,38 @@ struct RoundedCornersShape: Shape {
     }
 }
 
-public func process(path: String, arguments: [String], timeout: Int = 0) -> String? {
+private let collectionProcessLock = NSLock()
+private var collectionProcesses: [ObjectIdentifier: Process] = [:]
+
+// 先冻结父进程，再停止其子进程，避免 shell 采集脚本继续派生后台工具。
+private func stopCollectionProcess(_ task: Process) {
+    guard task.isRunning else { return }
+    func stopTree(_ pid: pid_t) {
+        guard kill(pid, SIGSTOP) == 0 else { return }
+        let capacity = proc_listchildpids(pid, nil, 0)
+        if capacity > 0 {
+            var children = [pid_t](repeating: 0, count: Int(capacity))
+            let count = children.withUnsafeMutableBytes { buffer in
+                proc_listchildpids(pid, buffer.baseAddress, Int32(buffer.count))
+            }
+            for child in children.prefix(max(0, Int(count))) where child > 0 {
+                stopTree(child)
+            }
+        }
+        kill(pid, SIGKILL)
+    }
+    stopTree(task.processIdentifier)
+}
+
+func cancelCollectionProcesses() {
+    collectionProcessLock.lock()
+    defer { collectionProcessLock.unlock() }
+    for task in collectionProcesses.values { stopCollectionProcess(task) }
+}
+
+public func process(path: String, arguments: [String], timeout: Int = 0, collection: Bool = false) -> String? {
+    let token = BatteryCollectionState.shared.token
+    if collection && token == nil { return nil }
     let task = Process()
     task.launchPath = path
     task.arguments = arguments
@@ -217,30 +251,59 @@ public func process(path: String, arguments: [String], timeout: Int = 0) -> Stri
     let outputPipe = Pipe()
     defer { outputPipe.fileHandleForReading.closeFile() }
     task.standardOutput = outputPipe
-
-    if timeout != 0 {
-        DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(timeout)) {
-            if task.isRunning {
-                task.terminate()
-                // Escalate if still running shortly after terminate
-                DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(400)) {
-                    if task.isRunning {
-                        let pid = task.processIdentifier
-                        _ = process(path: "/bin/kill", arguments: ["-9", String(pid)], timeout: 1)
-                    }
-                }
-            }
+    defer {
+        if collection {
+            collectionProcessLock.lock()
+            collectionProcesses.removeValue(forKey: ObjectIdentifier(task))
+            collectionProcessLock.unlock()
         }
     }
 
+    let timeoutWork = DispatchWorkItem {
+        if task.isRunning {
+            if collection {
+                collectionProcessLock.lock()
+                stopCollectionProcess(task)
+                collectionProcessLock.unlock()
+                return
+            }
+            task.terminate()
+            DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(400)) {
+                if task.isRunning { kill(task.processIdentifier, SIGKILL) }
+            }
+        }
+    }
+    defer { timeoutWork.cancel() }
+
     do {
-        try task.run()
+        if collection {
+            var launchError: Error?
+            let launched = BatteryCollectionState.shared.performIfActive(token: token) {
+                collectionProcessLock.lock()
+                defer { collectionProcessLock.unlock() }
+                do {
+                    try task.run()
+                    collectionProcesses[ObjectIdentifier(task)] = task
+                } catch { launchError = error }
+            }
+            if let launchError { throw launchError }
+            guard launched else { return nil }
+        } else {
+            try task.run()
+        }
     } catch let error {
         print("\(error.localizedDescription)")
         return nil
     }
+    if timeout > 0 {
+        DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(timeout), execute: timeoutWork)
+    }
 
     let outputData = outputPipe.fileHandleForReading.readDataToEndOfFile()
+    task.waitUntilExit()
+    if collection {
+        guard BatteryCollectionState.shared.isActive(token: token) else { return nil }
+    }
     let output = String(decoding: outputData, as: UTF8.self)
 
     if output.isEmpty { return nil }
@@ -379,7 +442,7 @@ var showThisMacInList: Bool { (ud.object(forKey: "showThisMac") as? String ?? "h
 func ib2ab(_ ib: iBattery) -> Device {
     @AppStorage("machineType") var machineType = "mac"
     @AppStorage("deviceName") var deviceName = "Mac"
-    return Device(hasBattery: ib.hasBattery, deviceID: "@MacInternalBattery", deviceType: machineType, deviceName: deviceName, deviceModel: macID, batteryLevel: ib.batteryLevel, isCharging: ib.isCharging ? 1 : 0, isCharged: ib.isCharged, acPowered: ib.acPowered, lowPower: ib.lowPower, lastUpdate: Double(Date().timeIntervalSince1970))
+    return Device(hasBattery: ib.hasBattery, deviceID: "@MacInternalBattery", deviceType: machineType, deviceName: deviceName, deviceModel: macID, batteryLevel: ib.batteryLevel, isCharging: ib.isCharging ? 1 : 0, isCharged: ib.isCharged, acPowered: ib.acPowered, lowPower: ib.lowPower, lastUpdate: InternalBattery.statusUpdatedAt)
 }
 
 func sliceList(data: [Device], length: Int, count: Int) -> [Device] {

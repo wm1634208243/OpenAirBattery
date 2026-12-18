@@ -7,6 +7,44 @@
 
 import Foundation
 import IOKit.ps
+import notify
+
+// 仅监听供电来源切换，暂停设备采集时也保留插电恢复能力。
+final class ExternalPowerMonitor {
+    static let shared = ExternalPowerMonitor()
+    private var notificationToken: Int32?
+    private(set) var isOnBattery = false
+    var onChange: (() -> Void)?
+
+    func start() {
+        if notificationToken == nil {
+            var token: Int32 = 0
+            if notify_register_dispatch(kIOPSNotifyPowerSource, &token, .main, { [weak self] _ in
+                self?.refresh()
+            }) == NOTIFY_STATUS_OK {
+                notificationToken = token
+            } else {
+                print("⚠️ Unable to register power-source change notifications")
+            }
+        }
+        refresh()
+    }
+
+    func refresh() {
+        let snapshot = IOPSCopyPowerSourcesInfo().takeRetainedValue()
+        let type = IOPSGetProvidingPowerSourceType(snapshot)?.takeUnretainedValue() as String?
+        if let type { isOnBattery = type == kIOPSBatteryPowerValue || type == kIOPMUPSPowerKey }
+        onChange?()
+    }
+
+    func stop() {
+        if let notificationToken {
+            notify_cancel(notificationToken)
+            self.notificationToken = nil
+        }
+        onChange = nil
+    }
+}
 
 extension Notification.Name {
     static let internalBatteryStatusDidChange = Notification.Name("OpenAirBattery.internalBatteryStatusDidChange")
@@ -107,7 +145,13 @@ struct iBattery {
 }
 
 class InternalBattery {
-    static var status: iBattery = getPowerState()
+    static var statusUpdatedAt = Date().timeIntervalSince1970
+    static var status: iBattery = BatteryCollectionState.shared.isPaused
+        ? iBattery(hasBattery: false, isCharging: false, isCharged: false,
+                   acPowered: false, timeLeft: "", batteryLevel: 0)
+        : getPowerState() {
+            didSet { statusUpdatedAt = Date().timeIntervalSince1970 }
+        }
     
     var name: String?
     var timeToFull: Int?

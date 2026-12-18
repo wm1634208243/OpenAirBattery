@@ -29,6 +29,7 @@ class MultipeerService: ObservableObject {
         // Handle received data
         transceiver.receive(Data.self) { data, peer in
             DispatchQueue.global().async {
+                guard !isBackgroundWorkPaused else { return }
                 guard let message = try? JSONDecoder().decode(NCMessage.self, from: data) else {
                     print("Failed to decode message")
                     return
@@ -113,6 +114,7 @@ class MultipeerService: ObservableObject {
     }
     
     func resume() {
+        guard !isBackgroundWorkPaused else { return }
         transceiver.resume()
         print("ℹ️ Nearcast is running...")
     }
@@ -123,6 +125,7 @@ class MultipeerService: ObservableObject {
     }
 
     func sendMessage(_ message: NCMessage, peerID: String? = nil) {
+        guard !isBackgroundWorkPaused else { return }
         guard let data = try? JSONEncoder().encode(message) else {
             print("Failed to encode message")
             return

@@ -176,4 +176,77 @@ check(updatedChoices[0].device?.batteryLevel == 75, "new scan metadata replaces 
 check(DeviceListSelection.entries(devices: [mouse, updatedMouse], remembered: [], names: []).count == 1, "duplicate source names produce one stable checkbox")
 check(DeviceListSelection.entries(devices: [phone, mouse], remembered: [], names: []).map(\.id) == ["Mouse", "Phone"], "device choices use stable name ordering")
 
+// All combinations preserve lock/display priority while power saving is toggled.
+for locked in [false, true] {
+    for asleep in [false, true] {
+        for enabled in [false, true] {
+            for onBattery in [false, true] {
+                check(BackgroundWorkPolicy.shouldPause(isScreenLocked: locked, isDisplayAsleep: asleep,
+                                                       extremePowerSaving: enabled, isOnBattery: onBattery)
+                        == (locked || asleep || (enabled && onBattery)),
+                      "power-saving policy locked=\(locked) asleep=\(asleep) enabled=\(enabled) battery=\(onBattery)")
+            }
+        }
+    }
+}
+
+let collectionState = BatteryCollectionState()
+let oldToken = collectionState.token!
+var accepted = 0
+check(collectionState.performIfActive(token: oldToken, { accepted += 1 }), "active collection accepts results")
+collectionState.setPaused(true)
+let frozenDate = collectionState.snapshotDate
+Thread.sleep(forTimeInterval: 0.02)
+check(collectionState.isPaused && collectionState.token == nil, "paused collection cannot start tasks")
+check(collectionState.snapshotDate == frozenDate, "cached readings retain a stable expiry reference while paused")
+check(!collectionState.performIfActive { accepted += 1 }, "paused collection rejects result writes")
+collectionState.setPaused(true)
+check(collectionState.snapshotDate == frozenDate, "repeated pause preserves the cached snapshot")
+collectionState.setPaused(false)
+check(!collectionState.performIfActive(token: oldToken, { accepted += 1 }), "resume rejects pre-pause callbacks")
+check(collectionState.performIfActive(token: collectionState.token, { accepted += 1 }), "resume accepts a new collection session")
+check(accepted == 2, "only current active results are committed")
+
+let sharedCollection = BatteryCollectionState.shared
+sharedCollection.setPaused(true)
+check(process(path: "/bin/echo", arguments: ["blocked"], collection: true) == nil,
+      "paused subprocess collection is blocked at launch")
+check(process(path: "/bin/echo", arguments: ["manual"]) == "manual",
+      "explicit non-collection commands remain usable while paused")
+sharedCollection.setPaused(false)
+check(process(path: "/bin/echo", arguments: ["resumed"], collection: true) == "resumed",
+      "subprocess collection works after resume")
+
+let processDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+try FileManager.default.createDirectory(at: processDirectory, withIntermediateDirectories: true)
+defer { try? FileManager.default.removeItem(at: processDirectory) }
+let childFile = processDirectory.appendingPathComponent("child-pid")
+let processFinished = DispatchSemaphore(value: 0)
+DispatchQueue.global().async {
+    let result = process(path: "/bin/sh", arguments: ["-c", "/bin/sleep 30 & echo $! > \"$1\"; wait", "collection-test", childFile.path],
+                         timeout: 5, collection: true)
+    precondition(result == nil, "cancelled collection must discard its output")
+    processFinished.signal()
+}
+let childDeadline = Date().addingTimeInterval(3)
+while !FileManager.default.fileExists(atPath: childFile.path) && Date() < childDeadline {
+    Thread.sleep(forTimeInterval: 0.01)
+}
+let childPID = pid_t(try String(contentsOf: childFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines))!
+sharedCollection.setPaused(true)
+cancelCollectionProcesses()
+let finishDeadline = Date().addingTimeInterval(3)
+var finished = false
+while !finished && Date() < finishDeadline {
+    RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+    finished = processFinished.wait(timeout: .now()) == .success
+}
+check(finished, "pause terminates an active collection process")
+let childExitDeadline = Date().addingTimeInterval(2)
+while kill(childPID, 0) == 0 && Date() < childExitDeadline { Thread.sleep(forTimeInterval: 0.01) }
+check(kill(childPID, 0) == -1 && errno == ESRCH, "pause also terminates the collector's shell child")
+sharedCollection.setPaused(false)
+check(process(path: "/bin/echo", arguments: ["recovered"], collection: true) == "recovered",
+      "cancelled collectors do not prevent future scans")
+
 print("\(checks) regression checks passed")

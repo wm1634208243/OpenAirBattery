@@ -51,6 +51,8 @@ struct SettingsView: View {
 }
 
 struct GeneralView: View {
+    @AppStorage("extremePowerSaving") private var extremePowerSaving = false
+    @ObservedObject private var backgroundStatus = BackgroundWorkStatus.shared
     @AppStorage("showOn") var showOn = "sbar"
     @AppStorage("launchAtLogin") var launchAtLogin = false
     @AppStorage("showDebug") var showDebug: Bool = false
@@ -58,64 +60,77 @@ struct GeneralView: View {
     @State private var cltInstalled: Bool = false
     
     var body: some View {
-        SForm {
-            SGroupBox(label: "Startup") {
-                SToggle("Launch at Login", isOn: $launchAtLogin)
-                    .onChange(of: launchAtLogin) { newValue in
-                        SMLoginItemSetEnabled("com.wm1634208243.OpenAirBatteryHelper" as CFString, newValue)
-                    }
-                Divider().opacity(0.5)
-                SPicker("Show OpenAirBattery", selection: $showOn) {
-                    Text("Dock").tag("dock")
-                    Text("Menu Bar").tag("sbar")
-                    Text("Both").tag("both")
-                    Text("None").tag("none")
-                }.onChange(of: showOn) { newValue in
-                    switch newValue {
-                    case "sbar":
-                        statusBarItem.isVisible = true
-                        for i in pinnedItems { i.isVisible = true }
-                        NSApp.setActivationPolicy(.accessory)
-                    case "both":
-                        statusBarItem.isVisible = true
-                        for i in pinnedItems { i.isVisible = true }
-                        NSApp.setActivationPolicy(.regular)
-                    case "dock":
-                        statusBarItem.isVisible = false
-                        for i in pinnedItems { i.isVisible = false }
-                        NSApp.setActivationPolicy(.regular)
-                    default:
-                        statusBarItem.isVisible = false
-                        for i in pinnedItems { i.isVisible = false }
-                        NSApp.setActivationPolicy(.accessory)
-                    }
-                    if newValue == "dock" || newValue == "both" {
-                        _ = createAlert(title: "OpenAirBattery Tips".local, message: "Displaying OpenAirBattery on the Dock will consume more power, it is better to use Menu Bar mode or Widgets.".local, button1: "OK").runModal()
-                    }
-                }
-            }
-            SGroupBox {
-                SButton("Command Line Tool", buttonTitle: cltInstalled ? "Uninstall" : "Install",
-                        tips: "After installation, you can run \"airbattery\" in yor terminal to list all devices.") {
-                    if cltInstalled {
-                        CommandLineTool.uninstall { updateCTL() }
-                    } else {
-                        CommandLineTool.install { updateCTL() }
-                    }
-                }.onAppear { cltInstalled = CommandLineTool.isInstalled() }
-            }.padding(.top, -20)
-            UpdateSettingsView()
-            if let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
-                Text("OpenAirBattery v\(appVersion)")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .onTapGesture {
-                        debugCount += 1
-                        if debugCount > 9 {
-                            debugCount = 0
-                            showDebug.toggle()
+        ScrollView {
+            SForm {
+                SGroupBox(label: "Startup") {
+                    SToggle("Launch at Login", isOn: $launchAtLogin)
+                        .onChange(of: launchAtLogin) { newValue in
+                            SMLoginItemSetEnabled("com.wm1634208243.OpenAirBatteryHelper" as CFString, newValue)
+                        }
+                    Divider().opacity(0.5)
+                    SPicker("Show OpenAirBattery", selection: $showOn) {
+                        Text("Dock").tag("dock")
+                        Text("Menu Bar").tag("sbar")
+                        Text("Both").tag("both")
+                        Text("None").tag("none")
+                    }.onChange(of: showOn) { newValue in
+                        switch newValue {
+                        case "sbar":
+                            statusBarItem.isVisible = true
+                            for i in pinnedItems { i.isVisible = true }
+                            NSApp.setActivationPolicy(.accessory)
+                        case "both":
+                            statusBarItem.isVisible = true
+                            for i in pinnedItems { i.isVisible = true }
+                            NSApp.setActivationPolicy(.regular)
+                        case "dock":
+                            statusBarItem.isVisible = false
+                            for i in pinnedItems { i.isVisible = false }
+                            NSApp.setActivationPolicy(.regular)
+                        default:
+                            statusBarItem.isVisible = false
+                            for i in pinnedItems { i.isVisible = false }
+                            NSApp.setActivationPolicy(.accessory)
+                        }
+                        if newValue == "dock" || newValue == "both" {
+                            _ = createAlert(title: "OpenAirBattery Tips".local, message: "Displaying OpenAirBattery on the Dock will consume more power, it is better to use Menu Bar mode or Widgets.".local, button1: "OK").runModal()
                         }
                     }
+                }
+                SGroupBox(label: "Power Saving") {
+                    SToggle("Extreme Power Saving Mode", isOn: $extremePowerSaving,
+                            tips: "Pause all battery collection, scanning, refresh timers and Nearcast while this Mac runs on battery power. Collection resumes automatically on external power.")
+                        .onChange(of: extremePowerSaving) { _ in ExternalPowerMonitor.shared.refresh() }
+                    if backgroundStatus.pausedOnBattery {
+                        Text("On battery power — collection paused")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                SGroupBox {
+                    SButton("Command Line Tool", buttonTitle: cltInstalled ? "Uninstall" : "Install",
+                            tips: "After installation, you can run \"airbattery\" in yor terminal to list all devices.") {
+                        if cltInstalled {
+                            CommandLineTool.uninstall { updateCTL() }
+                        } else {
+                            CommandLineTool.install { updateCTL() }
+                        }
+                    }.onAppear { cltInstalled = CommandLineTool.isInstalled() }
+                }.padding(.top, -20)
+                UpdateSettingsView()
+                if let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
+                    Text("OpenAirBattery v\(appVersion)")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                        .onTapGesture {
+                            debugCount += 1
+                            if debugCount > 9 {
+                                debugCount = 0
+                                showDebug.toggle()
+                            }
+                        }
+                }
             }
         }
     }
@@ -380,7 +395,7 @@ struct WidgetView: View {
             }
         }
         .onAppear { devices = AirBatteryModel.getAll(noFilter: true).filter({ $0.hasBattery }).map({ $0.deviceName }) }
-        .onReceive(dockTimer) { _ in
+        .onReceive(activeBackgroundPublisher(dockTimer)) { _ in
             if #unavailable(macOS 14) {
                 devices = AirBatteryModel.getAll(noFilter: true).filter({ $0.hasBattery }).map({ $0.deviceName })
             }
@@ -389,6 +404,7 @@ struct WidgetView: View {
 }
 
 struct BlacklistView: View {
+    @ObservedObject private var backgroundStatus = BackgroundWorkStatus.shared
     @AppStorage("whitelistMode") var whitelistMode = false
     @State private var blockedItems = [String]()
     @State private var scannedDevices = [Device]()
@@ -438,7 +454,11 @@ struct BlacklistView: View {
         .onAppear {
             blockedItems = ud.stringArray(forKey: "blockedDevices") ?? []
             refreshDevices()
-            refreshClock.start()
+            if !backgroundStatus.isPaused { refreshClock.start() }
+        }
+        .onChange(of: backgroundStatus.isPaused) { paused in
+            if paused { refreshClock.stop() }
+            else { refreshDevices(); refreshClock.start() }
         }
         .onDisappear { refreshClock.stop() }
         .onReceive(refreshClock.$tick.dropFirst()) { _ in refreshDevices() }

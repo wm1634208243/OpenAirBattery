@@ -10,6 +10,7 @@ import WidgetKit
 import UserNotifications
 import IOBluetooth
 import ServiceManagement
+import Combine
 
 let fd = FileManager.default
 let ud = UserDefaults.standard
@@ -23,10 +24,29 @@ var menuPopover = NSPopover()
 let compactPopoverWidth: CGFloat = 328
 var bluetoothSnapshotTimer: DispatchSourceTimer?
 var iDeviceScanTimer: DispatchSourceTimer?
+var pendingHIDWakeScan: DispatchWorkItem?
 var isScreenLocked = false
 var isDisplayAsleep = false
 var isMenuPopoverOpen = false
-var isBackgroundWorkPaused = false
+var isBackgroundWorkPaused: Bool { BatteryCollectionState.shared.isPaused }
+
+final class BackgroundWorkStatus: ObservableObject {
+    static let shared = BackgroundWorkStatus()
+    @Published var isPaused = false
+    @Published var pausedOnBattery = false
+}
+
+// 暂停时取消上游计时器订阅，恢复后再连接，避免空转唤醒。
+func activeBackgroundPublisher<P: Publisher>(_ publisher: P) -> AnyPublisher<P.Output, P.Failure> {
+    BackgroundWorkStatus.shared.$isPaused.removeDuplicates()
+        .map { paused -> AnyPublisher<P.Output, P.Failure> in
+            if paused { return Empty().eraseToAnyPublisher() }
+            return publisher.eraseToAnyPublisher()
+        }
+        .setFailureType(to: P.Failure.self)
+        .switchToLatest()
+        .eraseToAnyPublisher()
+}
 private let bluetoothSnapshotLock = NSLock()
 private var isRefreshingBluetoothSnapshot = false
 
@@ -126,7 +146,7 @@ func updateBluetoothFeaturePolling() {
 }
 
 func refreshBluetoothSnapshot() {
-    guard !isBackgroundWorkPaused, isAccessoryBatteryReadingEnabled() else { return }
+    guard let token = BatteryCollectionState.shared.token, isAccessoryBatteryReadingEnabled() else { return }
     bluetoothSnapshotLock.lock()
     guard !isRefreshingBluetoothSnapshot else {
         bluetoothSnapshotLock.unlock()
@@ -144,10 +164,11 @@ func refreshBluetoothSnapshot() {
             isRefreshingBluetoothSnapshot = false
             bluetoothSnapshotLock.unlock()
         }
-        guard !isBackgroundWorkPaused else { return }
-        MagicBattery.shared.getAirpods()
-        MagicBattery.shared.getOtherBTBattery(readAccessories: false)
-        AirBatteryModel.writeData()
+        BatteryCollectionState.shared.performIfActive(token: token) {
+            MagicBattery.shared.getAirpods()
+            MagicBattery.shared.getOtherBTBattery(readAccessories: false)
+            AirBatteryModel.writeData()
+        }
     } error: {
         bluetoothSnapshotLock.lock()
         isRefreshingBluetoothSnapshot = false
@@ -157,7 +178,9 @@ func refreshBluetoothSnapshot() {
 
 func stopBackgroundPolling() {
     guard !isBackgroundWorkPaused else { return }
-    isBackgroundWorkPaused = true
+    BatteryCollectionState.shared.setPaused(true)
+    pendingHIDWakeScan?.cancel()
+    pendingHIDWakeScan = nil
     liveBatteryTimer?.cancel()
     liveBatteryTimer = nil
     bluetoothSnapshotTimer?.cancel()
@@ -167,31 +190,46 @@ func stopBackgroundPolling() {
     bleBattery.pauseScanning()
     btdBattery.pauseScanning()
     InternalBatteryMonitor.shared.pause()
+    cancelCollectionProcesses()
+    netcastService.stop()
 }
 
 func resumeBackgroundPolling() {
     guard isBackgroundWorkPaused else { return }
-    isBackgroundWorkPaused = false
+    BatteryCollectionState.shared.setPaused(false)
     updateBluetoothFeaturePolling()
     configureIDeviceScanTimer(scanImmediately: true)
     bleBattery.resumeScanning(menuIsOpen: isMenuPopoverOpen)
     btdBattery.resumeScanning()
     InternalBatteryMonitor.shared.resume()
+    if ud.bool(forKey: "nearCast"), !(ud.string(forKey: "ncGroupID") ?? "").isEmpty {
+        netcastService.resume()
+    }
     refreshBluetoothSnapshot()
-    DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+    let work = DispatchWorkItem {
         guard !isBackgroundWorkPaused, ud.bool(forKey: "readBTHID") else { return }
         LogReader.shared.run(.wake)
     }
+    pendingHIDWakeScan = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: work)
 }
 
 func updateBackgroundPollingState() {
+    let extremePowerSaving = ud.bool(forKey: "extremePowerSaving")
+    let batteryPaused = extremePowerSaving && ExternalPowerMonitor.shared.isOnBattery
     let shouldPause = BackgroundWorkPolicy.shouldPause(isScreenLocked: isScreenLocked,
-                                                       isDisplayAsleep: isDisplayAsleep)
+                                                       isDisplayAsleep: isDisplayAsleep,
+                                                       extremePowerSaving: extremePowerSaving,
+                                                       isOnBattery: ExternalPowerMonitor.shared.isOnBattery)
     if shouldPause {
         stopBackgroundPolling()
     } else {
         resumeBackgroundPolling()
     }
+    let status = BackgroundWorkStatus.shared
+    status.pausedOnBattery = batteryPaused
+    status.isPaused = shouldPause
+    statusBarItem?.button?.toolTip = batteryPaused ? "On battery power — collection paused".local : "OpenAirBattery"
 }
 let bleBattery = BLEBattery()
 let btdBattery = BTDBattery()
@@ -353,6 +391,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDel
                 "widgetInterval": 0,
                 "hideLevel": 90,
                 "nearCast": false,
+                "extremePowerSaving": false,
                 "readBTHID": true,
                 "whitelistMode": false,
                 "neverRemindMe": [String]()
@@ -362,7 +401,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDel
         updateDelay = updateInterval
         machineType = getMacDeviceType()
         deviceName = getMacDeviceName()
-        InternalBattery.status = getPowerState()
+        ExternalPowerMonitor.shared.onChange = { updateBackgroundPollingState() }
+        ExternalPowerMonitor.shared.start()
+        if !isBackgroundWorkPaused { InternalBattery.status = getPowerState() }
         
         if showOn == "dock" || showOn == "both" { NSApp.setActivationPolicy(.regular) }
         isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds, .withTimeZone]
@@ -409,7 +450,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDel
         launchAtLogin = NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "com.wm1634208243.OpenAirBatteryHelper" }
         print("⚙️ Launch OpenAirBattery at login = \(launchAtLogin)")
         print("⚙️ Icon mode = \(showOn)")
-        if ncGroupID != "" { if nearCast { netcastService.resume() } }
+        if ncGroupID != "" { if nearCast && !isBackgroundWorkPaused { netcastService.resume() } }
         // 异步初始化蓝牙快照，避免 system_profiler 阻塞启动，同时在结果返回后刷新设备列表。
         refreshBluetoothSnapshot()
         
@@ -427,6 +468,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDel
         startBluetoothSnapshotTimer(menuIsOpen: false)
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            guard !isBackgroundWorkPaused else { return }
             AirBatteryModel.writeData()
             _ = AirBatteryModel.singleDeviceName()
             WidgetCenter.shared.reloadAllTimelines()
@@ -438,7 +480,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDel
         //statusBarItem.menu = statusMenu
         if let button = statusBarItem.button {
             button.target = self
-            let ib = getPowerState()
+            let ib = InternalBattery.status
             let iconView = NSHostingView(rootView: mainBatteryView())
             if ib.hasBattery && intBattOnStatusBar {
                 iconView.frame = NSRect(x: 0, y: 0, width: 42, height: 21.5)
@@ -451,6 +493,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDel
             button.action = #selector(togglePopover(_ :))
         }
         statusBarItem.isVisible = !(showOn == "dock" || showOn == "none")
+        updateBackgroundPollingState()
         NSApp.dockTile.contentView = NSHostingView(rootView: MultiBatteryView())
         NSApp.dockTile.display()
         if nearCast {
@@ -461,7 +504,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDel
     }
     
     func applicationDidFinishLaunching(_ aNotification: Notification) {
-        InternalBatteryMonitor.shared.start()
+        if !isBackgroundWorkPaused { InternalBatteryMonitor.shared.start() }
         let opts: ProcessInfo.ActivityOptions = [.automaticTerminationDisabled, .suddenTerminationDisabled]
         keepAliveActivity = ProcessInfo.processInfo.beginActivity(options: opts, reason: "OpenAirBattery menu bar monitoring")
 
@@ -493,8 +536,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDel
 
         DistributedNotificationCenter.default().removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
-
-        _ = process(path: "/usr/bin/killall", arguments: ["idevicesyslog"])
+        ExternalPowerMonitor.shared.stop()
+        stopBackgroundPolling()
     }
     
     func userNotificationCenter(_ center: UNUserNotificationCenter,
@@ -533,6 +576,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDel
     
     @objc func deviceIsConnected(notification: IOBluetoothUserNotification, fromDevice device: IOBluetoothDevice) {
         registerDisconnectNotification(for: device)
+        guard !isBackgroundWorkPaused else { return }
         if readBTHID {
             let now = Date()
             if now.timeIntervalSince(startTime) >= 10 {
@@ -542,6 +586,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDel
                         print("ℹ️ \(name) (\(macAdd)) connected")
                         DispatchQueue.global(qos: .background).async {
                             usleep(2500000)
+                            guard !isBackgroundWorkPaused else { return }
                             //if !appleMacPrefix.contains(prefix) {
                             if !device.isAppleDevice {
                                 SPBluetoothDataModel.shared.refeshData { _ in
@@ -580,6 +625,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDel
         if let registration = disconnectNotifications.removeValue(forKey: normalizedAddress) {
             registration.unregister()
         }
+        guard !isBackgroundWorkPaused else { return }
         guard disappearTime == 0 else { return }
         AirBatteryModel.removeDevice(deviceID: normalizedAddress, deviceName: device.name ?? "")
         AirBatteryModel.removeDevice(deviceID: address, deviceName: device.name ?? "")

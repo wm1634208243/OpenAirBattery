@@ -34,3 +34,11 @@
 "Show Download in Finder" = "Show Download in Finder";
 "Could not download version %@. Check your connection and try again." = "Could not download version %@. Check your connection and try again.";
 "Try Download Again" = "Try Download Again";
+
+// Extreme power saving
+"Power Saving" = "Power Saving";
+"Extreme Power Saving Mode" = "Extreme Power Saving Mode";
+"Pause all battery collection, scanning, refresh timers and Nearcast while this Mac runs on battery power. Collection resumes automatically on external power." = "Pause all battery collection, scanning, refresh timers and Nearcast while this Mac runs on battery power. Collection resumes automatically on external power.";
+"On battery power — collection paused" = "On battery power — collection paused";
+"Connect external power to resume collection." = "Connect external power to resume collection.";
+"Last updated %@" = "Last updated %@";

@@ -103,6 +103,8 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     // 各设备还有多少个电量相关服务未完成特征发现，以及是否已找到电量特征
     var pendingBatteryServices: [UUID: (remaining: Int, hasBattery: Bool)] = [:]
     var scanTimer: Timer?
+    private var scanStopWork: DispatchWorkItem?
+    private var disconnectWork: [UUID: DispatchWorkItem] = [:]
     //var a = 1
     //var mfgData: Data!
     
@@ -122,7 +124,7 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 
     func startScan() {
-        guard isFeatureEnabled else {
+        guard !isBackgroundWorkPaused, isFeatureEnabled else {
             pauseScanning()
             return
         }
@@ -142,7 +144,7 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 
     func configureScanning(menuIsOpen: Bool, scanImmediately: Bool) {
-        guard !isScanningPaused, isFeatureEnabled else {
+        guard !isBackgroundWorkPaused, !isScanningPaused, isFeatureEnabled else {
             scanTimer?.invalidate()
             scanTimer = nil
             stopScan()
@@ -162,17 +164,22 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         scanTimer?.invalidate()
         scanTimer = nil
         stopScan()
+        for work in disconnectWork.values { work.cancel() }
+        disconnectWork.removeAll()
+        for peripheral in peripherals.compactMap({ $0 }) { centralManager.cancelPeripheralConnection(peripheral) }
+        peripherals.removeAll()
+        pendingBatteryServices.removeAll()
     }
 
     func resumeScanning(menuIsOpen: Bool) {
-        guard isFeatureEnabled else { return }
+        guard !isBackgroundWorkPaused, isFeatureEnabled else { return }
         guard isScanningPaused else { return }
         isScanningPaused = false
         configureScanning(menuIsOpen: menuIsOpen, scanImmediately: true)
     }
 
     func updateFeatureState(menuIsOpen: Bool) {
-        if isFeatureEnabled {
+        if !isBackgroundWorkPaused && isFeatureEnabled {
             if isScanningPaused { resumeScanning(menuIsOpen: menuIsOpen) }
             else { configureScanning(menuIsOpen: menuIsOpen, scanImmediately: false) }
         } else {
@@ -181,12 +188,12 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 
     @objc func scan(longScan: Bool = false) {
-        guard !isScanningPaused, isFeatureEnabled else { return }
+        guard !isBackgroundWorkPaused, !isScanningPaused, isFeatureEnabled else { return }
         if centralManager.state == .poweredOn && !centralManager.isScanning {
             centralManager.scanForPeripherals(withServices: nil, options: nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + (longScan ? 15.0 : 5.0)) {
-                self.stopScan()
-            }
+            let work = DispatchWorkItem { [weak self] in self?.stopScan() }
+            scanStopWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + (longScan ? 15.0 : 5.0), execute: work)
         }
     }
 
@@ -204,15 +211,25 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 
     func stopScan() {
+        scanStopWork?.cancel()
+        scanStopWork = nil
         centralManager.stopScan()
     }
     
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        guard !isBackgroundWorkPaused, !isScanningPaused else {
+            centralManager.cancelPeripheralConnection(peripheral)
+            return
+        }
         peripheral.delegate = self
         peripheral.discoverServices(nil)
     }
     
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String : Any], rssi RSSI: NSNumber) {
+        guard !isBackgroundWorkPaused, !isScanningPaused else {
+            centralManager.cancelPeripheralConnection(peripheral)
+            return
+        }
         let deviceName = peripheral.name
         var get = deviceName.map(MagicBattery.shared.isConnectedBLEMouse) == true
         let now = Double(Date().timeIntervalSince1970)
@@ -246,6 +263,10 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     }
     
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard !isBackgroundWorkPaused, !isScanningPaused else {
+            centralManager.cancelPeripheralConnection(peripheral)
+            return
+        }
         //guard let name = peripheral.name else { return }
         //let blockedItems = (ud.object(forKey: "blockedDevices") as? [String]) ?? [String]()
         //if blockedItems.contains(name) && !whitelistMode { return }
@@ -265,6 +286,10 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     }
     
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        guard !isBackgroundWorkPaused, !isScanningPaused else {
+            centralManager.cancelPeripheralConnection(peripheral)
+            return
+        }
         //guard let name = peripheral.name else { return }
         //let blockedItems = (ud.object(forKey: "blockedDevices") as? [String]) ?? [String]()
         //if blockedItems.contains(name) && !whitelistMode { return }
@@ -293,20 +318,30 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     
     // 读取结束后断开连接，避免长期占用蓝牙连接；没有电量特征的设备同时记入名单，本次运行内不再重连
     func finishReading(peripheral: CBPeripheral, hasBattery: Bool) {
-        if let index = peripherals.firstIndex(of: peripheral) { peripherals.remove(at: index) }
+        disconnectWork.removeValue(forKey: peripheral.identifier)?.cancel()
         if !hasBattery {
+            if let index = peripherals.firstIndex(of: peripheral) { peripherals.remove(at: index) }
             noBatteryPeripherals.insert(peripheral.identifier)
             centralManager.cancelPeripheralConnection(peripheral)
             return
         }
         // readValue 的结果通过代理异步返回，稍等片刻再断开，避免丢掉本次读取到的电量
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
             self.centralManager.cancelPeripheralConnection(peripheral)
+            if let index = self.peripherals.firstIndex(of: peripheral) { self.peripherals.remove(at: index) }
+            self.disconnectWork[peripheral.identifier] = nil
         }
+        disconnectWork[peripheral.identifier] = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: work)
     }
     
     //电量信息
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard !isBackgroundWorkPaused, !isScanningPaused else {
+            centralManager.cancelPeripheralConnection(peripheral)
+            return
+        }
         //guard let name = peripheral.name else { return }
         //let blockedItems = (ud.object(forKey: "blockedDevices") as? [String]) ?? [String]()
         //if blockedItems.contains(name) && !whitelistMode { return }

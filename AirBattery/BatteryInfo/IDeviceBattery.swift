@@ -26,7 +26,7 @@ class IDeviceBattery {
     }
     
     func scanDevices(force: Bool = false) {
-        guard readIDevice, !isBackgroundWorkPaused else { return }
+        guard readIDevice, let token = BatteryCollectionState.shared.token else { return }
         scanLock.lock()
         let now = Date().timeIntervalSince1970
         guard !scanInProgress,
@@ -44,16 +44,17 @@ class IDeviceBattery {
                 self.scanInProgress = false
                 self.scanLock.unlock()
             }
-            guard self.readIDevice, !isBackgroundWorkPaused else { return }
-            self.getIDeviceBattery()
+            guard self.readIDevice, BatteryCollectionState.shared.isActive(token: token) else { return }
+            self.getIDeviceBattery(token: token)
         }
     }
     
     func getPencil(d: Device, type: String = "") {
+        guard let token = BatteryCollectionState.shared.token else { return }
         if d.deviceType == "iPad" && readPencil && !isBackgroundWorkPaused {
             Thread.detachNewThread {
-                guard !isBackgroundWorkPaused else { return }
-                if let result = process(path: "/bin/bash", arguments: ["\(Bundle.main.resourcePath!)/logReader.sh", "\(Bundle.main.resourcePath!)/libimobiledevice/bin/idevicesyslog", type, d.deviceID], timeout: 11 * self.updateInterval) {
+                guard BatteryCollectionState.shared.isActive(token: token) else { return }
+                if let result = process(path: "/bin/bash", arguments: ["\(Bundle.main.resourcePath!)/logReader.sh", "\(Bundle.main.resourcePath!)/libimobiledevice/bin/idevicesyslog", type, d.deviceID], timeout: 11 * self.updateInterval, collection: true) {
                     if let json = try? JSONSerialization.jsonObject(with: Data(result.utf8), options: []) as? [String: Any] {
                         if let level = json["level"] as? Int, let model = json["model"] as? String, let vendor = json["vendor"] as? String {
                             let status = (json["status"] as? Int) ?? 0
@@ -66,51 +67,51 @@ class IDeviceBattery {
         }
     }
     
-    func getIDeviceBattery() {
-        guard !isBackgroundWorkPaused, readIDevice else { return }
-        if let result = process(path: "\(Bundle.main.resourcePath!)/libimobiledevice/bin/idevice_id", arguments: ["-n"]) {
+    func getIDeviceBattery(token: UInt64) {
+        guard BatteryCollectionState.shared.isActive(token: token), readIDevice else { return }
+        if let result = process(path: "\(Bundle.main.resourcePath!)/libimobiledevice/bin/idevice_id", arguments: ["-n"], collection: true) {
             for id in result.components(separatedBy: .newlines) {
-                guard !isBackgroundWorkPaused, readIDevice else { return }
+                guard BatteryCollectionState.shared.isActive(token: token), readIDevice else { return }
                 if let d = AirBatteryModel.getByID(id) {
-                    if (Double(Date().timeIntervalSince1970) - d.lastUpdate) > Double(60 * updateInterval) { writeBatteryInfo(id, "-n") }
+                    if (Double(Date().timeIntervalSince1970) - d.lastUpdate) > Double(60 * updateInterval) { writeBatteryInfo(id, "-n", token: token) }
                     getPencil(d: d, type: "-n")
                 } else {
-                    writeBatteryInfo(id, "-n")
+                    writeBatteryInfo(id, "-n", token: token)
                 }
             }
         }
-        guard !isBackgroundWorkPaused, readIDevice else { return }
-        if let result = process(path: "\(Bundle.main.resourcePath!)/libimobiledevice/bin/idevice_id", arguments: ["-l"]) {
+        guard BatteryCollectionState.shared.isActive(token: token), readIDevice else { return }
+        if let result = process(path: "\(Bundle.main.resourcePath!)/libimobiledevice/bin/idevice_id", arguments: ["-l"], collection: true) {
             for id in result.components(separatedBy: .newlines) {
-                guard !isBackgroundWorkPaused, readIDevice else { return }
+                guard BatteryCollectionState.shared.isActive(token: token), readIDevice else { return }
                 if let d = AirBatteryModel.getByID(id) {
-                    if (Double(Date().timeIntervalSince1970) - d.lastUpdate) > Double(60 * updateInterval) { writeBatteryInfo(id, "") }
+                    if (Double(Date().timeIntervalSince1970) - d.lastUpdate) > Double(60 * updateInterval) { writeBatteryInfo(id, "", token: token) }
                     getPencil(d: d)
                 } else {
-                    writeBatteryInfo(id, "")
+                    writeBatteryInfo(id, "", token: token)
                 }
             }
         }
     }
     
-    func writeBatteryInfo(_ id: String, _ connectType: String) {
-        guard !isBackgroundWorkPaused, readIDevice else { return }
+    func writeBatteryInfo(_ id: String, _ connectType: String, token: UInt64) {
+        guard BatteryCollectionState.shared.isActive(token: token), readIDevice else { return }
         //print("ℹ️ Getting Battery Info for \(id)")
         let lastUpdate = Date().timeIntervalSince1970
-        if connectType == "" { _ = process(path: "\(Bundle.main.resourcePath!)/libimobiledevice/bin/wificonnection", arguments: ["-u", id, "true"]) }
-        if let deviceInfo = process(path: "\(Bundle.main.resourcePath!)/libimobiledevice/bin/ideviceinfo", arguments: [connectType, "-u", id]){
-            guard !isBackgroundWorkPaused, readIDevice else { return }
+        if connectType == "" { _ = process(path: "\(Bundle.main.resourcePath!)/libimobiledevice/bin/wificonnection", arguments: ["-u", id, "true"], collection: true) }
+        if let deviceInfo = process(path: "\(Bundle.main.resourcePath!)/libimobiledevice/bin/ideviceinfo", arguments: [connectType, "-u", id], collection: true){
+            guard BatteryCollectionState.shared.isActive(token: token), readIDevice else { return }
             let i = deviceInfo.components(separatedBy: .newlines)
             if let deviceName = i.filter({ $0.contains("DeviceName") }).first?.components(separatedBy: ": ").last,
                let model = i.filter({ $0.contains("ProductType") }).first?.components(separatedBy: ": ").last,
                let type = i.filter({ $0.contains("DeviceClass") }).first?.components(separatedBy: ": ").last {
-                if let batteryInfo = process(path: "\(Bundle.main.resourcePath!)/libimobiledevice/bin/ideviceinfo", arguments: [connectType, "-u", id, "-q", "com.apple.mobile.battery"]) {
-                    guard !isBackgroundWorkPaused, readIDevice else { return }
+                if let batteryInfo = process(path: "\(Bundle.main.resourcePath!)/libimobiledevice/bin/ideviceinfo", arguments: [connectType, "-u", id, "-q", "com.apple.mobile.battery"], collection: true) {
+                    guard BatteryCollectionState.shared.isActive(token: token), readIDevice else { return }
                     let b = batteryInfo.components(separatedBy: .newlines)
                     if let level = b.filter({ $0.contains("BatteryCurrentCapacity") }).first?.components(separatedBy: ": ").last,
                        let charging = b.filter({ $0.contains("BatteryIsCharging") }).first!.components(separatedBy: ": ").last {
                         AirBatteryModel.updateDevice(Device(deviceID: id, deviceType: type, deviceName: deviceName, deviceModel: model, batteryLevel: Int(level)!, isCharging: Bool(charging)! ? 1 : 0, lastUpdate: lastUpdate))
-                        if let watchInfo = process(path: "\(Bundle.main.resourcePath!)/libimobiledevice/bin/comptest", arguments: [id]) {
+                        if let watchInfo = process(path: "\(Bundle.main.resourcePath!)/libimobiledevice/bin/comptest", arguments: [id], collection: true) {
                             let w = watchInfo.components(separatedBy: .newlines)
                             if let watchID = w.filter({ $0.contains("Checking watch") }).first?.components(separatedBy: " ").last,
                                let watchName = w.filter({ $0.contains("DeviceName") }).first?.components(separatedBy: ": ").last,

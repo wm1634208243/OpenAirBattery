@@ -18,6 +18,10 @@ class BTDBattery {
     private var scanInProgress = false
     
     func startScan() {
+        guard !isBackgroundWorkPaused else {
+            pauseScanning()
+            return
+        }
         isScanningPaused = false
         guard readBTHID else {
             scanTimer?.invalidate()
@@ -47,7 +51,7 @@ class BTDBattery {
     }
 
     func resumeScanning() {
-        guard isScanningPaused else { return }
+        guard !isBackgroundWorkPaused, isScanningPaused else { return }
         isScanningPaused = false
         guard readBTHID else { return }
         configureScanTimer()
@@ -107,7 +111,7 @@ class BTDBattery {
     
     static func getOtherDevice(last: String = "10m", timeout: Int = 0) {
         let parent = ud.string(forKey: "deviceName") ?? "Mac"
-        guard let result = process(path: "/bin/bash", arguments: ["\(Bundle.main.resourcePath!)/logReader.sh", "mac", last], timeout: timeout) else { return }
+        guard let result = process(path: "/bin/bash", arguments: ["\(Bundle.main.resourcePath!)/logReader.sh", "mac", last], timeout: timeout, collection: true) else { return }
         let connected = getConnected(mac: true)
         var list = [[String : Any]]()
         let devices = result.components(separatedBy: "\n")
