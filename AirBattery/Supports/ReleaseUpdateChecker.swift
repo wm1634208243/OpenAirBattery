@@ -2,12 +2,12 @@ import Foundation
 import CryptoKit
 
 enum ReleaseUpdateChecker {
-    struct Package: Equatable {
+    struct Package: Equatable, Sendable {
         let url: URL
         let sha256: String
     }
 
-    struct Update: Equatable {
+    struct Update: Equatable, Sendable {
         let version: String
         let page: URL
         let package: Package
@@ -108,17 +108,122 @@ enum ReleasePackageDownloader {
         case downloadsFolderUnavailable
     }
 
+    struct TransferProgress: Equatable, Sendable {
+        let receivedBytes: Int64
+        let totalBytes: Int64?
+
+        var fractionCompleted: Double? {
+            guard let totalBytes, totalBytes > 0 else { return nil }
+            return min(1, max(0, Double(receivedBytes) / Double(totalBytes)))
+        }
+    }
+
+    enum Status: Equatable, Sendable {
+        case downloading(TransferProgress)
+        case verifying
+    }
+
+    // Observe native task progress without a polling timer.
+    private final class DownloadTransfer: @unchecked Sendable {
+        private let onProgress: @Sendable (Status) -> Void
+        private let lock = NSLock()
+        private var task: URLSessionDownloadTask?
+        private var observation: NSKeyValueObservation?
+        private var isCancelled = false
+        private var lastReportTime = -Double.infinity
+
+        init(onProgress: @escaping @Sendable (Status) -> Void) {
+            self.onProgress = onProgress
+        }
+
+        func start(request: URLRequest, session: URLSession,
+                   continuation: CheckedContinuation<(URL, URLResponse), Error>) {
+            lock.lock()
+            guard !isCancelled else {
+                lock.unlock()
+                continuation.resume(throwing: CancellationError())
+                return
+            }
+            let download = session.downloadTask(with: request) { location, response, error in
+                self.finish()
+                do {
+                    if let error { throw error }
+                    guard let location, let response else { throw DownloadError.invalidResponse }
+                    // Completion-handler download files expire when the handler returns.
+                    let retained = FileManager.default.temporaryDirectory
+                        .appendingPathComponent(UUID().uuidString).appendingPathExtension("pkg")
+                    try FileManager.default.moveItem(at: location, to: retained)
+                    continuation.resume(returning: (retained, response))
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+            task = download
+            observation = download.observe(\.countOfBytesReceived) { [weak self] task, _ in
+                self?.report(task)
+            }
+            lock.unlock()
+            download.resume()
+        }
+
+        func cancel() {
+            lock.lock()
+            isCancelled = true
+            let current = task
+            lock.unlock()
+            current?.cancel()
+        }
+
+        private func report(_ task: URLSessionDownloadTask) {
+            let now = ProcessInfo.processInfo.systemUptime
+            let received = max(0, task.countOfBytesReceived)
+            let total = task.countOfBytesExpectedToReceive
+            let finished = total > 0 && received >= total
+            lock.lock()
+            let shouldReport = !isCancelled && (finished || now - lastReportTime >= 0.25)
+            if shouldReport { lastReportTime = now }
+            lock.unlock()
+            guard shouldReport else { return }
+            onProgress(.downloading(TransferProgress(receivedBytes: received,
+                                                    totalBytes: total > 0 ? total : nil)))
+        }
+
+        private func finish() {
+            lock.lock()
+            let currentObservation = observation
+            observation = nil
+            task = nil
+            lock.unlock()
+            currentObservation?.invalidate()
+        }
+    }
+
     static func download(_ package: ReleaseUpdateChecker.Package, version: String,
                          session: URLSession = .shared,
-                         destinationDirectory: URL? = nil) async throws -> URL {
+                         destinationDirectory: URL? = nil,
+                         onProgress: @escaping @Sendable (Status) -> Void = { _ in }) async throws -> URL {
+        try Task.checkCancellation()
+        onProgress(.downloading(TransferProgress(receivedBytes: 0, totalBytes: nil)))
         var request = URLRequest(url: package.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 120)
         request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
-        let (temporaryURL, response) = try await session.download(for: request)
+        let transfer = DownloadTransfer(onProgress: onProgress)
+        let downloadRequest = request
+        let (temporaryURL, response) = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                transfer.start(request: downloadRequest, session: session, continuation: continuation)
+            }
+        } onCancel: {
+            transfer.cancel()
+        }
+        defer { try? FileManager.default.removeItem(at: temporaryURL) }
+        try Task.checkCancellation()
         guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else {
             throw DownloadError.invalidResponse
         }
+        onProgress(.verifying)
         let digest = SHA256.hash(data: try Data(contentsOf: temporaryURL, options: .mappedIfSafe))
             .map { String(format: "%02x", $0) }.joined()
+        try Task.checkCancellation()
         guard digest == package.sha256.lowercased() else { throw DownloadError.checksumMismatch }
 
         guard let folder = destinationDirectory ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else {
@@ -126,6 +231,7 @@ enum ReleasePackageDownloader {
         }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let destination = folder.appendingPathComponent("OpenAirBattery-\(version)-universal.pkg")
+        try Task.checkCancellation()
         if FileManager.default.fileExists(atPath: destination.path) {
             _ = try FileManager.default.replaceItemAt(destination, withItemAt: temporaryURL)
         } else {

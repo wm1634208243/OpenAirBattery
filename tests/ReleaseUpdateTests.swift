@@ -53,6 +53,23 @@ private final class GitHubFixture: URLProtocol {
     override func stopLoading() {}
 }
 
+private final class DownloadEvents: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [ReleasePackageDownloader.Status] = []
+
+    func append(_ status: ReleasePackageDownloader.Status) {
+        lock.lock()
+        recorded.append(status)
+        lock.unlock()
+    }
+
+    var values: [ReleasePackageDownloader.Status] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
+    }
+}
+
 @main struct ReleaseUpdateTests {
     static func check(_ installed: String, _ fixture: String) async throws -> ReleaseUpdateChecker.Outcome {
         let configuration = URLSessionConfiguration.ephemeral
@@ -175,6 +192,86 @@ private final class GitHubFixture: URLProtocol {
             precondition(!FileManager.default.fileExists(atPath: badDirectory.appendingPathComponent(
                 "OpenAirBattery-\(update.version)-universal.pkg").path))
             print("PASS package download rejects a checksum mismatch")
+        }
+
+        let arguments = CommandLine.arguments
+        if let index = arguments.firstIndex(of: "--download-test-server") {
+            let server = URL(string: arguments[index + 1])!
+            let data = Data(repeating: 0x4f, count: 512 * 1024)
+            let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            let localSession = URLSession(configuration: .ephemeral)
+            defer { localSession.invalidateAndCancel() }
+            for path in ["known", "unknown"] {
+                let events = DownloadEvents()
+                let package = ReleaseUpdateChecker.Package(url: server.appendingPathComponent(path), sha256: digest)
+                let result = try await ReleasePackageDownloader.download(
+                    package, version: "test-\(path)", session: localSession,
+                    destinationDirectory: temporaryDirectory, onProgress: { events.append($0) })
+                let actual = try Data(contentsOf: result)
+                precondition(actual == data)
+                let values = events.values
+                precondition(values.first == .downloading(.init(receivedBytes: 0, totalBytes: nil)))
+                precondition(values.last == .verifying)
+                let progress = values.compactMap { status -> ReleasePackageDownloader.TransferProgress? in
+                    if case .downloading(let progress) = status { return progress }
+                    return nil
+                }
+                precondition(progress.contains { $0.receivedBytes > 0 && $0.receivedBytes < data.count })
+                precondition(zip(progress, progress.dropFirst()).allSatisfy { $0.receivedBytes <= $1.receivedBytes })
+                // The fixture takes about 0.8 seconds. Four updates per second plus endpoints fit below ten.
+                precondition(progress.count < 10, "progress reporting should be throttled")
+                if path == "known" {
+                    precondition(progress.last?.receivedBytes == Int64(data.count))
+                    precondition(progress.last?.totalBytes == Int64(data.count))
+                    precondition(progress.last?.fractionCompleted == 1)
+                } else {
+                    precondition(progress.allSatisfy { $0.totalBytes == nil && $0.fractionCompleted == nil })
+                }
+                print("PASS \(path)-length download reports monotonic throttled byte progress and verifies before saving")
+            }
+
+            let cancellationEvents = DownloadEvents()
+            let package = ReleaseUpdateChecker.Package(url: server.appendingPathComponent("cancel"), sha256: digest)
+            let cancelledFolder = temporaryDirectory.appendingPathComponent("cancelled")
+            let transfer = Task {
+                try await ReleasePackageDownloader.download(
+                    package, version: "cancel", session: localSession,
+                    destinationDirectory: cancelledFolder,
+                    onProgress: { cancellationEvents.append($0) })
+            }
+            for _ in 0..<200 {
+                if cancellationEvents.values.contains(where: {
+                    if case .downloading(let progress) = $0 { return progress.receivedBytes > 0 }
+                    return false
+                }) { break }
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            precondition(cancellationEvents.values.contains {
+                if case .downloading(let progress) = $0 { return progress.receivedBytes > 0 }
+                return false
+            }, "cancellation test must reach an active transfer")
+            transfer.cancel()
+            do {
+                _ = try await transfer.value
+                preconditionFailure("a canceled transfer unexpectedly succeeded")
+            } catch {
+                precondition(error is CancellationError || (error as? URLError)?.code == .cancelled)
+                precondition(!FileManager.default.fileExists(atPath: cancelledFolder.path))
+                precondition(!cancellationEvents.values.contains(.verifying))
+                print("PASS cancellation aborts an active transfer before verification or installer creation")
+            }
+
+            let retry = try await ReleasePackageDownloader.download(
+                package, version: "retry", session: localSession, destinationDirectory: temporaryDirectory)
+            let retryData = try Data(contentsOf: retry)
+            precondition(retryData == data)
+            print("PASS a canceled download can be retried successfully")
+
+            precondition(ReleasePackageDownloader.TransferProgress(receivedBytes: 30, totalBytes: nil).fractionCompleted == nil)
+            precondition(ReleasePackageDownloader.TransferProgress(receivedBytes: 30, totalBytes: 0).fractionCompleted == nil)
+            precondition(ReleasePackageDownloader.TransferProgress(receivedBytes: 30, totalBytes: 20).fractionCompleted == 1)
+            precondition(ReleasePackageDownloader.TransferProgress(receivedBytes: -1, totalBytes: 20).fractionCompleted == 0)
+            print("PASS progress handles missing, zero and out-of-range byte counts")
         }
 
         if CommandLine.arguments.contains("--live") {

@@ -185,3 +185,11 @@
 "On battery power — collection paused" = "电池供电，采集已暂停";
 "Connect external power to resume collection." = "接通外部电源后恢复采集。";
 "Last updated %@" = "最后更新于 %@";
+
+"Connecting to download…" = "正在连接下载…";
+"Verifying download…" = "正在校验下载文件…";
+"Checking SHA-256 integrity." = "正在校验 SHA-256 完整性。";
+"Opening Installer…" = "正在打开安装器…";
+"Download cancelled." = "已取消下载。";
+"%@ of %@" = "%@ / %@";
+"%@ downloaded" = "已下载 %@";

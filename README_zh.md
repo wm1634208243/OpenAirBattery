@@ -22,6 +22,7 @@ OpenAirBattery 是 [AirBattery](https://github.com/lihaoyun6/AirBattery)（作�
 - “屏蔽设备”设置直接列出已扫描设备的图标和电量，勾选即可屏蔽，白名单模式下勾选表示允许显示。已有名单即使暂无近期数据也会保留，并支持手动输入名称，不增加设备扫描频率。
 - 使用独立的 Bundle ID（`com.wm1634208243.OpenAirBattery*`），可以和 AirBattery 同时安装。目前仍注册上游的 `airbattery://` URL scheme，两者同时安装时可能出现 URL 处理冲突。
 - “设置 → 通用 → 检查程序更新”仅在点击时查询 GitHub 最新正式版。发现新版本后，点“下载并安装”会将通用 PKG 下载到“下载”文件夹、校验 SHA-256，并打开安装器。仍需在 macOS 中确认并完成安装；应用不会在后台检查或静默安装。此功能从 v1.6.11 开始提供，旧版本需要先手动升级一次。
+- 从 v1.6.14 起，更新面板提供原生下载进度条、百分比和已下载大小，并显示连接、校验及打开安装器状态。支持取消和重试。服务器未提供总大小时显示已下载字节数与不定进度条。进度由下载事件驱动并限频刷新，切换设置页面后继续保留下载状态。
 
 最初的性能和并发修复已提交给上游 [lihaoyun6/AirBattery#226](https://github.com/lihaoyun6/AirBattery/pull/226)。
 
@@ -33,7 +34,7 @@ v1.6.13 新增“设置 → 通用 → 省电 → 极致省电模式”，默认
 
 ## 下载与安装
 
-从 [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest) 下载 `OpenAirBattery-1.6.13-universal.pkg`，打开后按安装器提示将应用安装到“应用程序”。无需手动解压。通用 ZIP 仍作为备用下载提供。本次发布说明提供[中英文版本](docs/releases/v1.6.13.md)，维护者为 [wm1634208243](https://github.com/wm1634208243)。
+从 [GitHub Releases](https://github.com/wm1634208243/OpenAirBattery/releases/latest) 下载 `OpenAirBattery-1.6.14-universal.pkg`，打开后按安装器提示将应用安装到“应用程序”。无需手动解压。通用 ZIP 仍作为备用下载提供。本次发布说明提供[中英文版本](docs/releases/v1.6.14.md)，维护者为 [wm1634208243](https://github.com/wm1634208243)。
 
 公开 PKG 安装包未签名，应用使用临时签名，二者均**未经 Apple 公证**。macOS 可能对安装包或应用显示安全提示。核对下载和源码后，如系统提供相关选项，可在“系统设置 → 隐私与安全性”中对相应项目单独选择“仍要打开”，保留全局系统安全保护。本机自签名开发证书不会上传到 GitHub。
 
@@ -71,7 +72,7 @@ CODE_SIGN_IDENTITY="我的证书名" ./scripts/build.sh
 
 ## 更新检查回归测试
 
-在 macOS 上运行 `python3 scripts/test-release-updates.py`，无需访问 GitHub 即可验证版本比较、HTTP 错误和网络故障处理。加上 `--live` 可额外验证真实的 GitHub 接口。
+在 macOS 上运行 `python3 scripts/test-release-updates.py`，可验证版本比较、HTTP 和网络故障、字节进度、刷新限频、取消与重试及更新界面状态。测试使用预设响应和临时本地 HTTP 服务，中英文深浅色更新预览位于 `build/update-preview/snapshots/`。加上 `--live` 可额外验证真实的 GitHub 接口。
 
 ## 电量数据源回归检查
 

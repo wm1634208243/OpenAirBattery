@@ -42,3 +42,12 @@
 "On battery power — collection paused" = "On battery power — collection paused";
 "Connect external power to resume collection." = "Connect external power to resume collection.";
 "Last updated %@" = "Last updated %@";
+
+"Connecting to download…" = "Connecting to download…";
+"Verifying download…" = "Verifying download…";
+"Checking SHA-256 integrity." = "Checking SHA-256 integrity.";
+"Opening Installer…" = "Opening Installer…";
+"Download cancelled." = "Download cancelled.";
+"%@ of %@" = "%@ of %@";
+"%@ downloaded" = "%@ downloaded";
+"Cancel" = "Cancel";
